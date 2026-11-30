@@ -189,6 +189,21 @@ function updatedLabel(at: Date | null): string | null {
 }
 
 /** The message list pane with its header and search. */
+/** "3 selected", or just "3" when the action buttons leave too little room for the word. */
+function SelectionTitle({ count }: { count: number }) {
+  const [width, setWidth] = useState(0);
+  const label = `${count} selected`;
+  // The space is measured; the text width is an estimate (~8.5 px per character at this size).
+  const fits = width >= label.length * 8.5;
+  return (
+    <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} accessibilityLabel={label}>
+      <Text numberOfLines={1} className="text-base font-semibold tracking-tight">
+        {fits ? label : String(count)}
+      </Text>
+    </View>
+  );
+}
+
 export function MessageList({ onOpen, isWide }: { onOpen: (m: MessageHeader) => void; isWide: boolean }) {
   const {
     list,
@@ -291,7 +306,7 @@ export function MessageList({ onOpen, isWide }: { onOpen: (m: MessageHeader) => 
   const header = selecting ? (
     <Header
       safeTop={!isWide}
-      title={`${checkedRows.length} selected`}
+      title={<SelectionTitle count={checkedRows.length} />}
       left={<IconButton icon={X} label="Clear selection" onPress={clearSelection} />}
       right={
         <>

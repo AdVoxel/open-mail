@@ -4,6 +4,14 @@ import { useApi } from "./connection";
 import { loadJson, saveJson } from "./storage";
 
 const AUTO_LOCK_KEY = "mail.autoLock";
+const LOCK_ON_HIDE_KEY = "mail.lockOnHide";
+
+declare global {
+  interface Window {
+    /** Desktop app only (Electron preload). */
+    mailDesktopWindow?: { onHidden: (callback: () => void) => () => void };
+  }
+}
 /** Minutes without use before the app locks itself (0 = never). */
 export const AUTO_LOCK_OPTIONS = [0, 1, 5, 15, 30] as const;
 export type AutoLock = (typeof AUTO_LOCK_OPTIONS)[number];
@@ -23,6 +31,9 @@ interface LockState {
   unlockAfterReset: () => void;
   autoLock: AutoLock;
   setAutoLock: (minutes: AutoLock) => void;
+  /** Lock as soon as the app is minimized, hidden or sent to the background. */
+  lockOnHide: boolean;
+  setLockOnHide: (on: boolean) => void;
 }
 
 const Context = createContext<LockState | null>(null);
@@ -33,6 +44,7 @@ export function LockProvider({ children }: { children: ReactNode }) {
   const [enabled, setEnabledState] = useState(false);
   const [locked, setLocked] = useState(false);
   const [autoLock, setAutoLockState] = useState<AutoLock>(5);
+  const [lockOnHide, setLockOnHideState] = useState(true);
   const lastActive = useRef(Date.now());
 
   // Locked from the start when a password is set. Older servers have no lock: unlocked.
@@ -49,6 +61,9 @@ export function LockProvider({ children }: { children: ReactNode }) {
     );
     void loadJson<number>(AUTO_LOCK_KEY).then((saved) => {
       if (!cancelled && AUTO_LOCK_OPTIONS.includes(saved as AutoLock)) setAutoLockState(saved as AutoLock);
+    });
+    void loadJson<boolean>(LOCK_ON_HIDE_KEY).then((saved) => {
+      if (!cancelled && typeof saved === "boolean") setLockOnHideState(saved);
     });
     return () => {
       cancelled = true;
@@ -76,6 +91,25 @@ export function LockProvider({ children }: { children: ReactNode }) {
       sub.remove();
     };
   }, [enabled, autoLock]);
+
+  // Lock when put away: the desktop window is minimized or hidden, the browser tab
+  // is hidden, or the phone app goes to the background. (Closing the app needs
+  // nothing here: it always starts locked.)
+  useEffect(() => {
+    if (!enabled || !lockOnHide) return;
+    const lockNow = () => setLocked(true);
+    const cleanups: (() => void)[] = [];
+    if (Platform.OS === "web" && typeof window !== "undefined") {
+      if (window.mailDesktopWindow) cleanups.push(window.mailDesktopWindow.onHidden(lockNow));
+      const onVisibility = () => document.visibilityState === "hidden" && lockNow();
+      document.addEventListener("visibilitychange", onVisibility);
+      cleanups.push(() => document.removeEventListener("visibilitychange", onVisibility));
+    } else {
+      const sub = AppState.addEventListener("change", (state) => state === "background" && lockNow());
+      cleanups.push(() => sub.remove());
+    }
+    return () => cleanups.forEach((c) => c());
+  }, [enabled, lockOnHide]);
 
   const unlock = useCallback(
     async (password: string) => {
@@ -106,8 +140,13 @@ export function LockProvider({ children }: { children: ReactNode }) {
         setAutoLockState(minutes);
         void saveJson(AUTO_LOCK_KEY, minutes);
       },
+      lockOnHide,
+      setLockOnHide: (on) => {
+        setLockOnHideState(on);
+        void saveJson(LOCK_ON_HIDE_KEY, on);
+      },
     }),
-    [ready, enabled, locked, unlock, autoLock],
+    [ready, enabled, locked, unlock, autoLock, lockOnHide],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

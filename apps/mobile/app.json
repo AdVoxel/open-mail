@@ -4,22 +4,27 @@
     "slug": "mail-app",
     "version": "1.0.0",
     "orientation": "default",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/expo/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "icon": {
+        "light": "./assets/apple/default.png",
+        "dark": "./assets/apple/dark.png",
+        "tinted": "./assets/apple/tinted.png"
+      }
     },
     "android": {
+      "package": "com.openmail.mobile",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "foregroundImage": "./assets/expo/adaptive-foreground.png",
+        "backgroundImage": "./assets/expo/adaptive-background.png",
+        "monochromeImage": "./assets/expo/adaptive-monochrome.png"
       },
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "favicon": "./assets/favicon.png",
+      "favicon": "./assets/web/favicon-48.png",
       "output": "single",
       "bundler": "metro"
     },

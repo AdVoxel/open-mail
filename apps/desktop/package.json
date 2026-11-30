@@ -2,6 +2,7 @@
   "name": "@mail-app/desktop",
   "version": "0.1.0",
   "private": true,
+  "homepage": "https://mail.advoxel.com",
   "type": "module",
   "main": "out/main/index.js",
   "scripts": {
@@ -39,13 +40,23 @@
     "mac": {
       "target": "dmg",
       "category": "public.app-category.productivity",
-      "icon": "../mobile/assets/icon.png",
+      "icon": "../mobile/assets/apple/default.png",
       "identity": "-",
       "artifactName": "Mail-${version}-${arch}.${ext}"
     },
     "win": {
       "target": "nsis",
-      "icon": "../mobile/assets/mail-icon.ico"
+      "icon": "../mobile/assets/windows/email.ico",
+      "extraResources": [
+        {
+          "from": "../mobile/assets/windows/email.ico",
+          "to": "icons/mail.ico"
+        },
+        {
+          "from": "../mobile/assets/windows/icon-256.png",
+          "to": "icons/mail.png"
+        }
+      ]
     },
     "nsis": {
       "oneClick": false,
@@ -53,10 +64,18 @@
       "allowToChangeInstallationDirectory": true,
       "createStartMenuShortcut": true,
       "createDesktopShortcut": true,
-      "artifactName": "Mail-Setup-${version}.${ext}"
+      "artifactName": "Mail-Setup-${version}-${arch}.${ext}"
     },
     "linux": {
       "category": "Network",
+      "executableName": "open-mail",
+      "icon": "../mobile/assets/linux/email-512.png",
+      "extraResources": [
+        {
+          "from": "../mobile/assets/linux/email-512.png",
+          "to": "icons/mail.png"
+        }
+      ],
       "maintainer": "Eduardo Rodrigues",
       "artifactName": "Mail-${version}.${ext}"
     }

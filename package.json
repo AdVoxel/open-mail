@@ -15,6 +15,8 @@
     "mobile": "npm run start -w @mail-app/mobile",
     "desktop": "npm run dev -w @mail-app/desktop",
     "desktop:build": "npm run build -w @mail-app/desktop",
+    "build:apps": "bash scripts/build-apps.sh",
+    "build:win": "bash scripts/build-windows.sh",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "deploy:web": "bash scripts/deploy-web.sh"
   },

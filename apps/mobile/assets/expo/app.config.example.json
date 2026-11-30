@@ -1,0 +1,18 @@
+{
+  "expo": {
+    "icon": "./assets/email-icon/expo/icon.png",
+    "ios": {
+      "icon": "./assets/email-icon/apple/default.png"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/email-icon/expo/adaptive-foreground.png",
+        "backgroundImage": "./assets/email-icon/expo/adaptive-background.png",
+        "monochromeImage": "./assets/email-icon/expo/adaptive-monochrome.png"
+      }
+    },
+    "web": {
+      "favicon": "./assets/email-icon/web/favicon-48.png"
+    }
+  }
+}

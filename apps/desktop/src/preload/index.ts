@@ -11,3 +11,12 @@ contextBridge.exposeInMainWorld("mailDesktopNotifications", {
     return () => ipcRenderer.removeListener("mail:notification-click", listener);
   },
 });
+
+contextBridge.exposeInMainWorld("mailDesktopWindow", {
+  /** Called when the window is minimized or hidden (macOS Cmd+H). */
+  onHidden: (callback: () => void): (() => void) => {
+    const listener = () => callback();
+    ipcRenderer.on("mail:window-hidden", listener);
+    return () => ipcRenderer.removeListener("mail:window-hidden", listener);
+  },
+});

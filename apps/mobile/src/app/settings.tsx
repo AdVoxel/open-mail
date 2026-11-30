@@ -476,6 +476,12 @@ function ScreenLockSection() {
           Without use on this device. The app also locks whenever it starts.
         </Text>
       </View>
+      <ToggleRow
+        label="Lock when minimized"
+        hint="Locks as soon as the app is minimized, hidden or in the background. Closing the app always locks it."
+        value={lock.lockOnHide}
+        onChange={lock.setLockOnHide}
+      />
       {mode === "idle" ? (
         <View className="flex-row gap-2">
           <Button size="sm" variant="outline" className="rounded-lg" onPress={() => setMode("change")}>
@@ -591,7 +597,15 @@ function NotificationsSection() {
         value={enabled}
         onChange={(on) =>
           void setEnabled(on).then((result) => {
-            if (on && result === "denied") notify("Notifications are blocked", "Allow them in your browser or system settings.", "error");
+            if (on && result === "denied") {
+              notify(
+                "Notifications are blocked",
+                typeof window !== "undefined" && window.mailDesktopNotifications
+                  ? "This computer has no notification service available. On Windows, turn on notifications in Settings > System > Notifications."
+                  : "Click the lock icon next to the address bar, allow Notifications for this site, then try again.",
+                "error",
+              );
+            }
             if (on && result === "granted") test();
           })
         }

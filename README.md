@@ -27,6 +27,8 @@ apps/desktop         Electron window around the web build of apps/mobile
 
 `npm run desktop:build` exports the web UI into `apps/desktop/out/web` and builds the Electron app, which then serves the UI itself.
 
+App icons live in `apps/mobile/assets/`: `master/email.svg` is the editable source; `expo/` supplies the shared icon and Android adaptive layers; `apple/` supplies the iOS light, dark and tinted variants and the macOS icon; `web/favicon-48.png` supplies the browser icon; `windows/email.ico` and `linux/` supply the desktop icons. The desktop packages also include their platform icon for windows and notifications. Rebuild native apps after changing icons. To create the Windows installer, run `npm run build:win` (for this machine's CPU; `ARCH=x64` or `ARCH=arm64` picks one); it is written to `apps/desktop/release/`. On Linux/WSL this needs wine (`sudo apt install wine`).
+
 Development builds default to `http://localhost:8787`; production builds (`npm run desktop:build`) default to `https://apimail.advoxel.com`. Either can be changed in **Settings → Server**, and an address saved there takes precedence over the default.
 
 ## Accounts
