@@ -17,6 +17,7 @@
     "desktop:build": "npm run build -w @mail-app/desktop",
     "build:apps": "bash scripts/build-apps.sh",
     "build:win": "bash scripts/build-windows.sh",
+    "bump": "bash scripts/bump-version.sh",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "deploy:web": "bash scripts/deploy-web.sh"
   },

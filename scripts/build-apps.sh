@@ -14,6 +14,8 @@
 # Settings from the environment:
 #   ARCH            desktop CPU: x64 (default) or arm64
 #   ANDROID_PROFILE preview (APK to install directly, default) or production (Play Store bundle)
+#   BUMP            desktop version bump before building: patch (default), minor, major,
+#                   a version such as 0.3.0, or none. Committed; see scripts/bump-version.sh
 #
 # Needs, per target:
 #   windows on Linux/WSL: wine (apt install wine). On an ARM machine nsis is fetched
@@ -26,7 +28,7 @@ repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 desktop="$repo/apps/desktop"
 arch="${ARCH:-x64}"
 
-usage() { sed -n '2,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,24p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 targets=()
 for arg in "$@"; do
@@ -110,6 +112,11 @@ built=()
 
 # The desktop apps share one build of the UI and the Electron code.
 if has windows || has linux || has mac; then
+  # Every build gets a new version, so installers and the app's sidebar tell builds apart.
+  if [ "${BUMP:-patch}" != none ]; then
+    step "Bumping the desktop version (${BUMP:-patch})"
+    echo "Version $(bash "$repo/scripts/bump-version.sh" "${BUMP:-patch}")"
+  fi
   step "Building the desktop app (UI + Electron)"
   (cd "$repo" && npm run build --workspace @mail-app/desktop)
 
