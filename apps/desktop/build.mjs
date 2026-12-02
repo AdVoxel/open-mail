@@ -1,4 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -16,6 +17,8 @@ function git(args, fallback) {
 const buildNumber = git(["rev-list", "--count", "HEAD"], "0");
 const commit = git(["rev-parse", "--short", "HEAD"], "unknown");
 const dirty = Boolean(git(["status", "--porcelain"], ""));
+// The installer's version (package.json), shown in the app's sidebar too.
+const appVersion = JSON.parse(readFileSync(resolve(desktopDir, "package.json"), "utf8")).version;
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 
 function run(args, env = process.env) {
@@ -26,6 +29,7 @@ function run(args, env = process.env) {
 
 run(["run", "export:web", "--workspace", "@mail-app/mobile"], {
   ...process.env,
+  EXPO_PUBLIC_APP_VERSION: appVersion,
   EXPO_PUBLIC_BUILD_NUMBER: buildNumber,
   EXPO_PUBLIC_BUILD_ID: `${commit}${dirty ? "+" : ""}`,
 });

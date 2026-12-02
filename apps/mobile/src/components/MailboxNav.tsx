@@ -176,14 +176,16 @@ export function MailboxNav({ onDone, showCompose = true }: { onDone?: () => void
 }
 
 /**
- * The app's version: major.minor from app.json, then the build number (the
- * repo's commit count, so every commit bumps it), and the commit built. Both
- * come from the deploy script; a dev build shows app.json's version as is.
+ * The app's version and the commit built. The desktop app shows its installer's
+ * version (EXPO_PUBLIC_APP_VERSION, from apps/desktop/package.json). Elsewhere:
+ * major.minor from app.json, then the build number (the repo's commit count),
+ * both from the deploy script; a dev build shows app.json's version as is.
  */
 const VERSION = (() => {
   const base = Constants.expoConfig?.version ?? "";
   const build = process.env.EXPO_PUBLIC_BUILD_NUMBER;
-  const version = build ? `${base.split(".").slice(0, 2).join(".")}.${build}` : base;
+  const version = process.env.EXPO_PUBLIC_APP_VERSION
+    || (build ? `${base.split(".").slice(0, 2).join(".")}.${build}` : base);
   return [version, process.env.EXPO_PUBLIC_BUILD_ID].filter(Boolean).join(" · ");
 })();
 
