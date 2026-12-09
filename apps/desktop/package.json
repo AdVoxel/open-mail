@@ -42,7 +42,13 @@
       "category": "public.app-category.productivity",
       "icon": "../mobile/assets/apple/default.png",
       "identity": "-",
-      "artifactName": "Mail-${version}-${arch}.${ext}"
+      "artifactName": "Mail-${version}-${arch}.${ext}",
+      "extraResources": [
+        {
+          "from": "../mobile/assets/apple/default.png",
+          "to": "icons/tray.png"
+        }
+      ]
     },
     "win": {
       "target": "nsis",
@@ -55,6 +61,10 @@
         {
           "from": "../mobile/assets/windows/icon-256.png",
           "to": "icons/mail.png"
+        },
+        {
+          "from": "../mobile/assets/windows/icon-32.png",
+          "to": "icons/tray.png"
         }
       ]
     },
@@ -74,6 +84,10 @@
         {
           "from": "../mobile/assets/linux/email-512.png",
           "to": "icons/mail.png"
+        },
+        {
+          "from": "../mobile/assets/linux/email-32.png",
+          "to": "icons/tray.png"
         }
       ],
       "maintainer": "Eduardo Rodrigues",

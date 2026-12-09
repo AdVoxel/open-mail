@@ -10,7 +10,12 @@ const LOCK_ON_HIDE_KEY = "mail.lockOnHide";
 declare global {
   interface Window {
     /** Desktop app only (Electron preload). */
-    mailDesktopWindow?: { onHidden: (callback: () => void) => () => void };
+    mailDesktopWindow?: {
+      onHidden: (callback: () => void) => () => void;
+      /** Older desktop apps lack these: no unread count in the tray. */
+      trayIcon?: () => Promise<string>;
+      setUnread?: (count: number, images: { tray: string; overlay: string } | null) => void;
+    };
     /** This window is unlocked: a message window it opens starts unlocked too. */
     mailUnlocked?: boolean;
   }

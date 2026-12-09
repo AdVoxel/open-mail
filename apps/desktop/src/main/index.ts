@@ -1,6 +1,6 @@
 // Desktop shell: a native window around the shared Expo/gluestack UI.
 // The UI talks to the mail server over HTTP; no mail code runs here.
-import { app, BrowserWindow, ipcMain, Menu, net, Notification, protocol, shell } from "electron";
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, net, Notification, protocol, shell, Tray } from "electron";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
@@ -18,6 +18,12 @@ const notificationIcon = process.platform !== "win32" ? desktopIcon : app.isPack
   ? join(process.resourcesPath, "icons", "mail.png")
   : join(app.getAppPath(), "../mobile/assets/windows/icon-256.png");
 const activeNotifications = new Map<string, Notification>();
+// The tray (Windows notification area, macOS menu bar, Linux): the app's icon with the unread count.
+const trayIconPath = app.isPackaged
+  ? join(process.resourcesPath, "icons", "tray.png")
+  : join(app.getAppPath(), "../mobile/assets", process.platform === "win32" ? "windows/icon-32.png" : process.platform === "darwin" ? "apple/default.png" : "linux/email-32.png");
+let tray: Tray | null = null;
+let mainWindow: BrowserWindow | null = null;
 // Windows rejects toast ids over 64 UTF-16 characters, and tags can be longer
 // (they carry account and message ids), so the toast id is a fixed-length hash.
 const notificationId = (tag: string): string => createHash("sha256").update(tag).digest("hex").slice(0, 32);
@@ -83,6 +89,61 @@ function registerNotificationIpc(): void {
   });
 }
 
+/** The plain tray icon, 16 points (32 pixels on high-DPI screens). */
+function trayBaseIcon(): Electron.NativeImage {
+  const image = nativeImage.createFromPath(trayIconPath);
+  if (image.isEmpty()) return image;
+  return nativeImage.createFromBuffer(image.resize({ width: 32, height: 32 }).toPNG(), { scaleFactor: 2 });
+}
+
+/** A 32-pixel PNG drawn by the page, shown at 16 points. */
+function imageFromPage(dataUrl: string): Electron.NativeImage {
+  const base64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
+  return nativeImage.createFromBuffer(Buffer.from(base64, "base64"), { scaleFactor: 2 });
+}
+
+function showMainWindow(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    void createWindow();
+    return;
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function createTray(): void {
+  const base = trayBaseIcon();
+  tray = new Tray(base);
+  tray.setToolTip("Mail");
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: "Open Mail", click: showMainWindow },
+    { type: "separator" },
+    { label: "Quit", role: "quit" },
+  ]));
+  // Windows and Linux: a click opens the app (macOS opens the menu instead).
+  tray.on("click", () => {
+    if (process.platform !== "darwin") showMainWindow();
+  });
+}
+
+/** The unread count from the page: on the tray icon, the taskbar button (Windows) and the dock (macOS). */
+function registerUnreadIpc(): void {
+  ipcMain.handle("mail:tray-icon", () => trayBaseIcon().toDataURL());
+  ipcMain.on("mail:set-unread", (event, count: number, images: { tray: string; overlay: string } | null) => {
+    const label = count > 0 ? `Mail — ${count} unread` : "Mail";
+    if (tray && !tray.isDestroyed()) {
+      // macOS writes the count next to the icon instead.
+      tray.setImage(count > 0 && images && process.platform !== "darwin" ? imageFromPage(images.tray) : trayBaseIcon());
+      tray.setToolTip(label);
+      if (process.platform === "darwin") tray.setTitle(count > 0 ? String(count) : "");
+    }
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (process.platform === "win32" && win) win.setOverlayIcon(count > 0 && images ? imageFromPage(images.overlay) : null, label);
+    if (process.platform !== "win32") app.setBadgeCount(Math.max(0, count));
+  });
+}
+
 async function waitFor(url: string): Promise<void> {
   for (let i = 0; i < 120; i++) {
     try {
@@ -145,6 +206,7 @@ async function createWindow(): Promise<void> {
     webPreferences,
   });
 
+  mainWindow = win;
   win.webContents.on("destroyed", () => activeNotifications.clear());
   setUpWindow(win);
 
@@ -163,6 +225,8 @@ app.setAppUserModelId("com.openmail.desktop");
 app.whenReady().then(() => {
   setAppMenu();
   registerNotificationIpc();
+  registerUnreadIpc();
+  createTray();
   if (!devUrl) serveExportedUi();
   void createWindow();
   app.on("activate", () => {

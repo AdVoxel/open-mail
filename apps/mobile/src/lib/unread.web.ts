@@ -82,6 +82,55 @@ function drawIcon(count: number, color: string): string {
   return canvas.toDataURL("image/png");
 }
 
+/** A red pill with the count, filling the bottom right of a 32-pixel square. */
+function drawCount(ctx: CanvasRenderingContext2D, count: number, height: number) {
+  const text = badgeText(count);
+  ctx.font = `bold ${text.length > 2 ? height * 0.6 : height * 0.8}px "Segoe UI", system-ui, -apple-system, sans-serif`;
+  const width = Math.min(32, Math.max(height, ctx.measureText(text).width + 6));
+  const x = 32 - width;
+  const y = 32 - height;
+  ctx.fillStyle = "#e7000b";
+  ctx.beginPath();
+  ctx.roundRect(x, y, width, height, height / 2);
+  ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, x + width / 2, y + height / 2 + 1);
+}
+
+let trayBase: Promise<HTMLImageElement | null> | null = null;
+
+/** Desktop app: the count on the tray icon and the taskbar button (dock on macOS). */
+async function showDesktopBadge(count: number) {
+  const desktop = window.mailDesktopWindow;
+  if (!desktop?.setUnread) return;
+  if (count <= 0) return desktop.setUnread(0, null);
+  trayBase ??= (async () => {
+    const url = await desktop.trayIcon?.();
+    if (!url) return null;
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    return image;
+  })().catch(() => null);
+  const base = await trayBase;
+  const canvas = (draw: (ctx: CanvasRenderingContext2D) => void) => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 32;
+    const ctx = c.getContext("2d");
+    if (ctx) draw(ctx);
+    return c.toDataURL("image/png");
+  };
+  desktop.setUnread(count, {
+    tray: canvas((ctx) => {
+      if (base) ctx.drawImage(base, 0, 0, 32, 32);
+      drawCount(ctx, count, 20);
+    }),
+    overlay: canvas((ctx) => drawCount(ctx, count, 32)),
+  });
+}
+
 let original: { href: string | null; type: string | null } | null = null;
 
 /** Shows the count on the tab icon (and the dock or taskbar icon of an installed app); 0 restores the plain icon. */
@@ -175,5 +224,6 @@ export function useUnreadBadge(): void {
   }, [checkInterval]);
 
   useEffect(() => showBadge(count, accent.light), [count, accent.light]);
+  useEffect(() => void showDesktopBadge(count), [count]);
   useEffect(() => () => showBadge(0, ""), []);
 }

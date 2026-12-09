@@ -19,6 +19,12 @@ contextBridge.exposeInMainWorld("mailDesktopNotifications", {
 });
 
 contextBridge.exposeInMainWorld("mailDesktopWindow", {
+  /** The plain tray icon (PNG data URL), to draw the unread count on. */
+  trayIcon: (): Promise<string> => ipcRenderer.invoke("mail:tray-icon"),
+  /** The unread count, with 32-pixel images of it for the tray and the taskbar button; null images for 0. */
+  setUnread: (count: number, images: { tray: string; overlay: string } | null): void => {
+    ipcRenderer.send("mail:set-unread", count, images);
+  },
   /** Called when the window is minimized or hidden (macOS Cmd+H). */
   onHidden: (callback: () => void): (() => void) => {
     const listener = () => callback();
