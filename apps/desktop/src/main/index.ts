@@ -54,10 +54,16 @@ function setAppMenu(): void {
 
 function registerNotificationIpc(): void {
   ipcMain.handle("mail:notifications-supported", () => Notification.isSupported());
-  ipcMain.on("mail:show-notification", (event, request: { title: string; body: string; tag: string }) => {
+  ipcMain.on("mail:show-notification", (event, request: { title: string; body: string; tag: string; actions?: string[] }) => {
     if (!BrowserWindow.fromWebContents(event.sender) || !Notification.isSupported()) return;
     activeNotifications.get(request.tag)?.close();
-    const notification = new Notification({ title: request.title, body: request.body, id: notificationId(request.tag), icon: notificationIcon });
+    // Buttons (Mark as read, Delete…) on Windows and macOS; Linux shows the notification without them.
+    const actions = process.platform === "linux" ? [] : (request.actions ?? []).map((text) => ({ type: "button" as const, text }));
+    const notification = new Notification({ title: request.title, body: request.body, id: notificationId(request.tag), icon: notificationIcon, actions });
+    // A button does its job in the background: the window stays where it is.
+    notification.on("action", (details) => {
+      if (!event.sender.isDestroyed()) event.sender.send("mail:notification-action", request.tag, details.actionIndex);
+    });
     activeNotifications.set(request.tag, notification);
     notification.on("click", () => {
       if (event.sender.isDestroyed()) return;
@@ -88,6 +94,45 @@ async function waitFor(url: string): Promise<void> {
   }
 }
 
+const webPreferences: Electron.WebPreferences = {
+  contextIsolation: true,
+  nodeIntegration: false,
+  sandbox: true,
+  preload: join(import.meta.dirname, "../preload/index.cjs"),
+};
+
+/** The app's own pages (a message opened in a new window), not links in emails. */
+const isAppUrl = (url: string): boolean => url.startsWith("app://") || Boolean(devUrl && url.startsWith(devUrl));
+
+/** What every window of the app does: the main one and the messages opened in their own. */
+function setUpWindow(win: BrowserWindow): void {
+  // The UI locks itself (when the screen lock is on) as soon as the window is put away.
+  const hidden = () => {
+    if (!win.webContents.isDestroyed()) win.webContents.send("mail:window-hidden");
+  };
+  win.on("minimize", hidden);
+  win.on("hide", hidden);
+
+  // "Open in new window" opens an app window; links in emails open in the default browser.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (isAppUrl(url)) {
+      return {
+        action: "allow",
+        overrideBrowserWindowOptions: { minWidth: 520, minHeight: 420, title: "Mail", icon: desktopIcon, backgroundColor: "#ffffff", webPreferences },
+      };
+    }
+    if (/^https?:|^mailto:/.test(url)) void shell.openExternal(url);
+    return { action: "deny" };
+  });
+  win.webContents.on("did-create-window", (child) => setUpWindow(child));
+  win.webContents.on("will-navigate", (event, url) => {
+    if (!isAppUrl(url)) {
+      event.preventDefault();
+      if (/^https?:|^mailto:/.test(url)) void shell.openExternal(url);
+    }
+  });
+}
+
 async function createWindow(): Promise<void> {
   const win = new BrowserWindow({
     width: 1320,
@@ -97,34 +142,11 @@ async function createWindow(): Promise<void> {
     title: "Mail",
     icon: desktopIcon,
     backgroundColor: "#ffffff",
-    webPreferences: {
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      preload: join(import.meta.dirname, "../preload/index.cjs"),
-    },
+    webPreferences,
   });
 
   win.webContents.on("destroyed", () => activeNotifications.clear());
-
-  // The UI locks itself (when the screen lock is on) as soon as the window is put away.
-  const hidden = () => {
-    if (!win.webContents.isDestroyed()) win.webContents.send("mail:window-hidden");
-  };
-  win.on("minimize", hidden);
-  win.on("hide", hidden);
-
-  // Links in emails open in the default browser, never inside the app.
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:|^mailto:/.test(url)) void shell.openExternal(url);
-    return { action: "deny" };
-  });
-  win.webContents.on("will-navigate", (event, url) => {
-    if (!url.startsWith("app://") && !(devUrl && url.startsWith(devUrl))) {
-      event.preventDefault();
-      if (/^https?:|^mailto:/.test(url)) void shell.openExternal(url);
-    }
-  });
+  setUpWindow(win);
 
   if (devUrl) {
     await waitFor(devUrl);

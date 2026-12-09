@@ -20,6 +20,7 @@ import { blockContextMenu } from "@/src/lib/contextMenu";
 import { useIsWide } from "@/src/lib/format";
 import { MailProvider } from "@/src/lib/mail";
 import { NotificationsProvider } from "@/src/lib/notifications";
+import { isPopout } from "@/src/lib/popout";
 import { ThemeModeProvider, useColors, useSurfaceVars } from "@/src/lib/theme";
 import { useUnreadBadge } from "@/src/lib/unread";
 
@@ -72,14 +73,15 @@ function UnreadBadge() {
 
 function Shell() {
   const { status } = useConnection();
-  const isWide = useIsWide();
+  // A message's own window shows just the message: no sidebar.
+  const isWide = useIsWide() && !isPopout;
 
   if (status === "loading") return <Loading label="Connecting…" />;
   if (status !== "connected") return <ConnectScreen />;
 
   return (
     <MailProvider>
-      <UnreadBadge />
+      {isPopout ? null : <UnreadBadge />}
       <LockProvider>
       <NotificationsProvider>
         <ContactsProvider>

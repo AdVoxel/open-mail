@@ -4,6 +4,7 @@ import { router, useFocusEffect } from "expo-router";
 import { ArrowLeft, CalendarClock, Pencil, Send, Trash2 } from "lucide-react-native";
 import type { ScheduledMail } from "@mail-app/api-client";
 import { Badge, BadgeText } from "@/components/ui/badge";
+import { Pressable } from "@/components/ui/pressable";
 import { Text } from "@/components/ui/text";
 import { Card, EmptyState, ErrorBanner, Header, IconButton, Loading, SectionTitle, useConfirm, useNotify, RefreshButton } from "@/src/components/kit";
 import { useApi } from "@/src/lib/connection";
@@ -105,8 +106,12 @@ function Row({
 
 export default function ScheduledScreen() {
   const api = useApi();
+  const notify = useNotify();
+  const confirm = useConfirm();
+  const [clearing, setClearing] = useState(false);
   const isWide = useIsWide();
   const { accounts } = useMail();
+  const colors = useColors();
   const [items, setItems] = useState<ScheduledMail[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -136,6 +141,23 @@ export default function ScheduledScreen() {
   const label = (id: string) => accounts.find((a) => a.id === id)?.label ?? "removed account";
   const queued = (items ?? []).filter((i) => i.status !== "sent");
   const sent = (items ?? []).filter((i) => i.status === "sent").reverse();
+
+  /** Empties the Sent history. Messages waiting to send stay. */
+  const clearSent = async () => {
+    const ok = await confirm({
+      title: "Clear the sent list?",
+      message: `${sent.length} sent ${sent.length === 1 ? "message leaves" : "messages leave"} this list. They stay in your Sent folder; nothing waiting to send is touched.`,
+      confirmLabel: "Clear",
+    });
+    if (!ok) return;
+    setClearing(true);
+    const results = await Promise.allSettled(sent.map((i) => api.cancelScheduled(i.id)));
+    const failed = results.filter((r) => r.status === "rejected").length;
+    setClearing(false);
+    if (failed) notify("Some couldn't be removed", `${failed} of ${sent.length} are still listed.`, "error");
+    else notify("Sent list cleared");
+    void load();
+  };
 
   return (
     <View className="flex-1 bg-background">
@@ -172,7 +194,20 @@ export default function ScheduledScreen() {
           ) : null}
           {sent.length ? (
             <>
-              <SectionTitle>Sent</SectionTitle>
+              <View className="flex-row items-end justify-between">
+                <SectionTitle>Sent</SectionTitle>
+                <Pressable
+                  onPress={() => void clearSent()}
+                  disabled={clearing}
+                  accessibilityLabel="Clear the sent list"
+                  className="mb-1 flex-row items-center gap-1.5 rounded-md px-2 py-1 data-[hover=true]:bg-accent"
+                >
+                  <Trash2 size={13} color={colors.muted} />
+                  <Text size="xs" className="font-medium text-muted-foreground">
+                    {clearing ? "Clearing…" : "Clear"}
+                  </Text>
+                </Pressable>
+              </View>
               <Card>
                 {sent.map((item, i) => (
                   <Row key={item.id} item={item} accountLabel={label(item.accountId)} onChanged={() => void load()} last={i === sent.length - 1} />

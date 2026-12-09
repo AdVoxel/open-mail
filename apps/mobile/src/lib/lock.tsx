@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AppState, Platform } from "react-native";
 import { useApi } from "./connection";
+import { isPopout } from "./popout";
 import { loadJson, saveJson } from "./storage";
 
 const AUTO_LOCK_KEY = "mail.autoLock";
@@ -10,6 +11,8 @@ declare global {
   interface Window {
     /** Desktop app only (Electron preload). */
     mailDesktopWindow?: { onHidden: (callback: () => void) => () => void };
+    /** This window is unlocked: a message window it opens starts unlocked too. */
+    mailUnlocked?: boolean;
   }
 }
 /** Minutes without use before the app locks itself (0 = never). */
@@ -38,6 +41,19 @@ interface LockState {
 
 const Context = createContext<LockState | null>(null);
 
+/** A message window opened from an unlocked window of the app (same origin only). */
+function openedUnlocked(): boolean {
+  if (!isPopout) return false;
+  try {
+    return (window.opener as Window | null)?.mailUnlocked === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Web and desktop: locking one window of the app locks them all. */
+const lockChannel = Platform.OS === "web" && typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("mail.lock") : null;
+
 export function LockProvider({ children }: { children: ReactNode }) {
   const api = useApi();
   const [ready, setReady] = useState(false);
@@ -54,7 +70,7 @@ export function LockProvider({ children }: { children: ReactNode }) {
       ({ enabled }) => {
         if (cancelled) return;
         setEnabledState(enabled);
-        setLocked(enabled);
+        setLocked(enabled && !openedUnlocked());
         setReady(true);
       },
       () => !cancelled && setReady(true),
@@ -110,6 +126,23 @@ export function LockProvider({ children }: { children: ReactNode }) {
     }
     return () => cleanups.forEach((c) => c());
   }, [enabled, lockOnHide]);
+
+  // Other windows of the app follow a lock; this one tells them, and its message windows, about its state.
+  useEffect(() => {
+    if (!lockChannel) return;
+    const onMessage = () => setLocked(true);
+    lockChannel.addEventListener("message", onMessage);
+    return () => lockChannel.removeEventListener("message", onMessage);
+  }, []);
+  const isLocked = enabled && locked;
+  const wasUnlocked = useRef(false);
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof window === "undefined") return;
+    window.mailUnlocked = ready && !isLocked;
+    // Only a lock after use: a window that starts locked (a new tab) leaves the others alone.
+    if (isLocked && wasUnlocked.current) lockChannel?.postMessage("lock");
+    wasUnlocked.current = ready && !isLocked;
+  }, [ready, isLocked]);
 
   const unlock = useCallback(
     async (password: string) => {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { CalendarClock, Minus, Paperclip, Send, Trash2, X } from "lucide-react-native";
+import { CalendarClock, Minus, Paperclip, Send, Trash2, TriangleAlert, X } from "lucide-react-native";
 import {
   draftToHtml,
   formatAddress,
@@ -10,6 +10,7 @@ import {
   messageKey,
   replyDraft,
   stripQuote,
+  type Address,
   type OutgoingMail,
 } from "@mail-app/api-client";
 import { Button, ButtonText } from "@/components/ui/button";
@@ -111,6 +112,17 @@ export default function ComposeScreen() {
   /** Add the From account's signature (applied by the server when the mail goes out). */
   const [withSignature, setWithSignature] = useState(true);
   const signature = accounts.find((a) => a.id === from)?.signature.trim() ?? "";
+  /** Your own addresses: every account's address and sign-in name (the address can be an alias). */
+  const ownAddresses = new Set(accounts.flatMap((a) => [a.address, a.login]).filter((x) => x?.includes("@")).map((x) => x.toLowerCase()));
+  const isOwn = (address: string) => ownAddresses.has(address.toLowerCase());
+  /** The reply is addressed to you (in To). */
+  const toSelf = (mode === "reply" || mode === "replyAll") && (to.match(/[^\s<>,;"]+@[^\s<>,;"]+/g) ?? []).some(isOwn);
+  /** The account the message being replied to is in, when the reply goes out from another one. */
+  const replyAccount = mode === "reply" || mode === "replyAll" ? accounts.find((a) => a.id === params.accountId) : undefined;
+  const otherAccount = Boolean(replyAccount && from && from !== replyAccount.id);
+  const fromAddress = accounts.find((a) => a.id === from)?.address ?? "";
+  /** Replying to your own message: who it went to, to address the reply to them instead. */
+  const [ownReply, setOwnReply] = useState<{ to: string; cc: string } | null>(null);
 
   // Drafts: what you write is saved to the account's Drafts folder a few seconds after you stop.
   /** The copy in the Drafts folder (replaced on each save, removed when sent or discarded). */
@@ -201,6 +213,10 @@ export default function ComposeScreen() {
           if (cancelled) return;
           const own = accounts.find((a) => a.id === params.accountId)?.address ?? "";
           fill(mode === "forward" ? forwardDraft(message) : replyDraft(message, own, mode === "replyAll"));
+          if (mode !== "forward" && isOwn(message.from.address)) {
+            const others = (list: Address[]) => list.filter((a) => !isOwn(a.address)).map(formatAddress).join(", ");
+            setOwnReply({ to: others(message.to), cc: mode === "replyAll" ? others(message.cc) : "" });
+          }
         }
       } catch (e) {
         notify("Couldn't load the message", (e as Error).message, "error");
@@ -362,6 +378,20 @@ export default function ComposeScreen() {
 
   async function act(action: () => Promise<Done>) {
     if (!validate()) return;
+    const warnings = [
+      toSelf ? "Your own address is in To, so you'd be replying to yourself." : "",
+      otherAccount ? `It goes out from ${fromAddress}, but the message you're replying to is in ${replyAccount!.address}.` : "",
+    ].filter(Boolean);
+    if (
+      warnings.length &&
+      !(await confirm({
+        title: toSelf && !otherAccount ? "This reply goes to you" : "Check this reply",
+        message: `${warnings.join(" ")} Send it anyway?`,
+        confirmLabel: "Send anyway",
+      }))
+    ) {
+      return;
+    }
     setBusy(true);
     try {
       const done = await action();
@@ -570,6 +600,17 @@ export default function ComposeScreen() {
               </ScrollView>
             </Field>
           ) : null}
+          {otherAccount ? (
+            <View className="my-2 flex-row flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-amber-500/50 bg-amber-500/10 px-3 py-2">
+              <TriangleAlert size={16} color="#d97706" />
+              <Text size="sm" className="min-w-0 flex-1">
+                Replying from {fromAddress}, but this message is in {replyAccount!.address}.
+              </Text>
+              <Button size="sm" variant="outline" className="rounded-lg" onPress={() => markEdited(setFrom)(replyAccount!.id)}>
+                <ButtonText>Reply from {replyAccount!.address}</ButtonText>
+              </Button>
+            </View>
+          ) : null}
           <Field label="To" layer={3}>
             <RecipientInput
               value={to}
@@ -586,6 +627,29 @@ export default function ComposeScreen() {
               </Pressable>
             ) : null}
           </Field>
+          {toSelf ? (
+            <View className="my-2 flex-row flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-amber-500/50 bg-amber-500/10 px-3 py-2">
+              <TriangleAlert size={16} color="#d97706" />
+              <Text size="sm" className="min-w-0 flex-1">
+                {ownReply ? "This is your own message: the reply goes to you." : "This reply goes to you."}
+              </Text>
+              {ownReply?.to ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="rounded-lg"
+                  onPress={() => {
+                    edited.current = true;
+                    setTo(ownReply.to);
+                    setCc(ownReply.cc);
+                    if (ownReply.cc) setShowCc(true);
+                  }}
+                >
+                  <ButtonText>{ownReply.cc ? "Reply to the original To and Cc" : "Reply to the original recipients"}</ButtonText>
+                </Button>
+              ) : null}
+            </View>
+          ) : null}
           {showCc ? (
             <>
               <Field label="Cc" layer={2}>

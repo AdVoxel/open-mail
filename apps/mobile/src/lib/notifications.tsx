@@ -1,12 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Platform } from "react-native";
 import { router } from "expo-router";
-import { displayName, type CalendarEvent, type EventReminder, type NewMail } from "@mail-app/api-client";
+import { displayName, messageKey, type CalendarEvent, type EventReminder, type NewMail } from "@mail-app/api-client";
 import { useNotify } from "@/src/components/kit";
 import { dayStart, eventKey, formatEventTime, openedEvents } from "./calendarDates";
 import { useApi } from "./connection";
 import { useLock } from "./lock";
 import { useMail } from "./mail";
+import { isPopout } from "./popout";
 import { loadJson, saveJson } from "./storage";
 
 const STORAGE_KEY = "mail.notifications";
@@ -33,8 +34,10 @@ declare global {
   interface Window {
     mailDesktopNotifications?: {
       isSupported: () => Promise<boolean>;
-      show: (title: string, body: string, tag: string) => void;
+      show: (title: string, body: string, tag: string, actions?: string[]) => void;
       onClick: (callback: (tag: string) => void) => () => void;
+      /** Older desktop apps lack it: their notifications have no buttons. */
+      onAction?: (callback: (tag: string, index: number) => void) => () => void;
     };
   }
 }
@@ -64,8 +67,16 @@ const Context = createContext<NotificationsState | null>(null);
 
 const desktopClickHandlers = new Map<string, () => void>();
 let removeDesktopClickListener: (() => void) | undefined;
+const desktopActionHandlers = new Map<string, NotificationAction[]>();
+let removeDesktopActionListener: (() => void) | undefined;
 
-function show(title: string, body: string, tag: string, onClick?: () => void) {
+/** A button on a desktop notification (Windows and macOS). */
+interface NotificationAction {
+  label: string;
+  run: () => void;
+}
+
+function show(title: string, body: string, tag: string, onClick?: () => void, actions: NotificationAction[] = []) {
   const desktop = window.mailDesktopNotifications;
   if (desktop) {
     if (onClick) {
@@ -74,10 +85,21 @@ function show(title: string, body: string, tag: string, onClick?: () => void) {
         window.focus();
         const callback = desktopClickHandlers.get(clickedTag);
         desktopClickHandlers.delete(clickedTag);
+        desktopActionHandlers.delete(clickedTag);
         callback?.();
       });
     }
-    desktop.show(title, body, tag);
+    const withButtons = actions.length > 0 && Boolean(desktop.onAction);
+    if (withButtons) {
+      desktopActionHandlers.set(tag, actions);
+      removeDesktopActionListener ??= desktop.onAction!((actedTag, index) => {
+        const handlers = desktopActionHandlers.get(actedTag);
+        desktopActionHandlers.delete(actedTag);
+        desktopClickHandlers.delete(actedTag);
+        handlers?.[index]?.run();
+      });
+    }
+    desktop.show(title, body, tag, withButtons ? actions.map((a) => a.label) : undefined);
     return;
   }
   const notification = new Notification(title, { body, tag });
@@ -94,7 +116,7 @@ function show(title: string, body: string, tag: string, onClick?: () => void) {
  */
 export function NotificationsProvider({ children }: { children: ReactNode }) {
   const api = useApi();
-  const { refresh, mailbox } = useMail();
+  const { refresh, mailbox, updateMessage, removeMessage } = useMail();
   const { locked } = useLock();
   const notify = useNotify();
   const [eventAlerts, setEventAlertsState] = useState(true);
@@ -109,11 +131,29 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // The stream outlives renders; it reads the latest values from here.
-  const latest = useRef({ enabled, refresh, mailbox, locked, eventAlerts, notify });
-  latest.current = { enabled, refresh, mailbox, locked, eventAlerts, notify };
+  // The notification's buttons, done in the background (the window isn't brought up).
+  type Ref = NewMail["message"];
+  const markRead = (m: Ref) => {
+    const key = messageKey(m);
+    updateMessage(key, { seen: true });
+    api.setFlags(m.accountId, m.folder, m.uid, { seen: true }).catch((e: Error) => {
+      updateMessage(key, { seen: false });
+      notify("Couldn't mark as read", e.message, "error");
+    });
+  };
+  const remove = (m: Ref) => {
+    api.remove(m.accountId, m.folder, m.uid).then(
+      () => removeMessage(messageKey(m)),
+      (e: Error) => notify("Couldn't delete", e.message, "error"),
+    );
+  };
+
+  const latest = useRef({ enabled, refresh, mailbox, locked, eventAlerts, notify, markRead, remove });
+  latest.current = { enabled, refresh, mailbox, locked, eventAlerts, notify, markRead, remove };
 
   useEffect(() => {
     if (!notificationsSupported) return; // needs a streaming fetch, which phones' fetch lacks
+    if (isPopout) return; // the main window listens; a message's own window would notify twice
     const controller = new AbortController();
     const onMail = ({ message, preview }: NewMail) => {
       const { enabled, refresh, mailbox, locked } = latest.current;
@@ -125,8 +165,15 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       // While locked, nothing about the message shows outside the app.
       if (locked) return show("New mail", "Unlock Mail to read it.", "mail-locked");
       const from = displayName(message.from);
-      show(message.subject, preview ? `${from}: ${preview}` : from, `${message.accountId}:${message.uid}`, () =>
-        router.push({ pathname: "/message", params: { accountId: message.accountId, folder: message.folder, uid: String(message.uid) } }),
+      show(
+        message.subject,
+        preview ? `${from}: ${preview}` : from,
+        `${message.accountId}:${message.uid}`,
+        () => router.push({ pathname: "/message", params: { accountId: message.accountId, folder: message.folder, uid: String(message.uid) } }),
+        [
+          { label: "Mark as read", run: () => latest.current.markRead(message) },
+          { label: "Delete", run: () => latest.current.remove(message) },
+        ],
       );
     };
     const onReminder = ({ event }: EventReminder) => {

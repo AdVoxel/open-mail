@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ScrollView, View } from "react-native";
+import { Platform, ScrollView, View } from "react-native";
 import { router } from "expo-router";
 import {
   Archive,
@@ -8,6 +8,7 @@ import {
   FileArchive,
   FolderInput,
   ShieldBan,
+  SquareArrowOutUpRight,
   Forward,
   Inbox,
   Mail,
@@ -35,6 +36,7 @@ import { Text } from "@/components/ui/text";
 import { useApi } from "@/src/lib/connection";
 import { formatFullDate, formatListDate, formatSize } from "@/src/lib/format";
 import { useMail, useSenderColor } from "@/src/lib/mail";
+import { isPopout, openInNewWindow } from "@/src/lib/popout";
 import { useColors } from "@/src/lib/theme";
 import { useMessageActions } from "@/src/lib/useMessageActions";
 import { AttachmentPreview, canPreview } from "./AttachmentPreview";
@@ -279,6 +281,9 @@ function ThreadEntry({ header, tracked }: { header: MessageHeader; tracked?: Tra
   );
 }
 
+/** How long the message waits for the rest of its conversation before showing alone. */
+const THREAD_WAIT_MS = 8000;
+
 export function Reader({
   accountId,
   folder,
@@ -307,6 +312,7 @@ export function Reader({
   const [thread, setThread] = useState<MessageHeader[] | null>(null);
   // Opens of the conversation's tracked messages, by Message-ID, for the collapsed entries.
   const [threadTracking, setThreadTracking] = useState<Map<string, TrackingSummary>>(() => new Map());
+  const [threadSlow, setThreadSlow] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const markedRead = useRef(false);
@@ -339,7 +345,10 @@ export function Reader({
   useEffect(() => {
     let cancelled = false;
     setThread(null);
-    api.thread(accountId, folder, uid).then(
+    setThreadSlow(false);
+    // A slow server shouldn't keep the message off screen: past this, it shows on its own.
+    const slow = setTimeout(() => !cancelled && setThreadSlow(true), THREAD_WAIT_MS);
+    api.thread(accountId, folder, uid).finally(() => clearTimeout(slow)).then(
       (headers) => {
         if (cancelled) return;
         setThread(headers);
@@ -358,12 +367,18 @@ export function Reader({
         }
       },
       // Without the conversation, the message is still shown on its own.
-      () => undefined,
+      () => !cancelled && setThread([]),
     );
     return () => {
       cancelled = true;
+      clearTimeout(slow);
     };
   }, [api, accountId, folder, uid, key, updateMessage, groupConversations]);
+
+  // A message's own window is titled with its subject.
+  useEffect(() => {
+    if (isPopout && message) document.title = message.subject || "(no subject)";
+  }, [message]);
 
   async function run(label: string, action: () => Promise<unknown>, after?: () => void) {
     setBusy(true);
@@ -436,6 +451,9 @@ export function Reader({
       right={
         message ? (
           <>
+            {Platform.OS === "web" && !isPopout ? (
+              <IconButton icon={SquareArrowOutUpRight} label="Open in new window" onPress={() => openInNewWindow({ accountId, folder, uid })} />
+            ) : null}
             <IconButton
               icon={Star}
               label={message.flagged ? "Unstar" : "Star"}
@@ -489,11 +507,13 @@ export function Reader({
       </View>
     );
   }
-  if (!message) {
+  // Wait for the rest of the conversation too, so its messages don't appear above
+  // or below the open one after it is already on screen.
+  if (!message || (!thread && !threadSlow)) {
     return (
       <View className="flex-1 bg-background">
         {header}
-        <Loading />
+        <Loading label={message ? "Loading the conversation…" : undefined} />
       </View>
     );
   }

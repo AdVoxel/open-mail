@@ -2,8 +2,14 @@ import { contextBridge, ipcRenderer } from "electron";
 
 contextBridge.exposeInMainWorld("mailDesktopNotifications", {
   isSupported: (): Promise<boolean> => ipcRenderer.invoke("mail:notifications-supported"),
-  show: (title: string, body: string, tag: string): void => {
-    ipcRenderer.send("mail:show-notification", { title, body, tag });
+  /** Actions: button labels (Windows and macOS); a press is reported to onAction. */
+  show: (title: string, body: string, tag: string, actions?: string[]): void => {
+    ipcRenderer.send("mail:show-notification", { title, body, tag, actions });
+  },
+  onAction: (callback: (tag: string, index: number) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, tag: string, index: number) => callback(tag, index);
+    ipcRenderer.on("mail:notification-action", listener);
+    return () => ipcRenderer.removeListener("mail:notification-action", listener);
   },
   onClick: (callback: (tag: string) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, tag: string) => callback(tag);
