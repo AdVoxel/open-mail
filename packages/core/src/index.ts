@@ -12,6 +12,7 @@ export { NewMailWatcher, type MailScreen } from "./watcher.js";
 export { CalendarService } from "./calendar.js";
 export { ContactService } from "./contacts.js";
 export { ContactBioService } from "./bio.js";
+export { AiService } from "./ai.js";
 export { parseVCard } from "./contacts-icloud.js";
 export { LockService } from "./lock.js";
 export { EventReminders } from "./reminders.js";

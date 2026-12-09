@@ -12,6 +12,7 @@ import { ConfirmProvider, IconButton, Loading } from "@/src/components/kit";
 import { MailboxNav } from "@/src/components/MailboxNav";
 import { LockScreen } from "@/src/components/LockScreen";
 import { MinimizedDrafts } from "@/src/components/MinimizedDrafts";
+import { AiProvider } from "@/src/lib/ai";
 import { ConnectionProvider, useConnection } from "@/src/lib/connection";
 import { ContactsProvider } from "@/src/lib/contacts";
 import { DraftsProvider } from "@/src/lib/drafts";
@@ -84,6 +85,7 @@ function Shell() {
       {isPopout ? null : <UnreadBadge />}
       <LockProvider>
       <NotificationsProvider>
+        <AiProvider>
         <ContactsProvider>
         <DraftsProvider>
           {isWide ? (
@@ -99,6 +101,7 @@ function Shell() {
           <MinimizedDrafts />
         </DraftsProvider>
         </ContactsProvider>
+        </AiProvider>
       </NotificationsProvider>
       <LockScreen />
       </LockProvider>

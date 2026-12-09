@@ -7,6 +7,12 @@ import type {
   AccountInput,
   AccountUpdate,
   Address,
+  AiProvider,
+  AiSettings,
+  AiSettingsUpdate,
+  AiTextRequest,
+  AiTextResult,
+  FollowUpsResult,
   BlockInput,
   BlockRule,
   CalendarEvent,
@@ -286,6 +292,14 @@ export function createMailApi(baseUrl: string, token: string) {
       request<{ folder: string; uid: number | null }>(`${acc(id)}/drafts`, { method: "POST", body: { ...mail, replace }, keepalive: options.keepalive }),
     discardDraft: (id: AccountId, folder: string, uid: number) =>
       request<{ ok: true }>(`${acc(id)}/drafts/${uid}?folder=${encodeURIComponent(folder)}`, { method: "DELETE" }),
+
+    // AI (the server holds the keys and makes the requests)
+    aiSettings: () => request<AiSettings>("/ai"),
+    saveAiSettings: (update: AiSettingsUpdate) => request<AiSettings>("/ai", { method: "PUT", body: update, timeoutMs: 30_000 }),
+    aiModels: (provider: AiProvider) => request<string[]>(`/ai/models?provider=${provider}`, { timeoutMs: 30_000 }),
+    aiText: (input: AiTextRequest) => request<AiTextResult>("/ai/text", { method: "POST", body: input, timeoutMs: 120_000 }),
+    /** Mail waiting for your reply; `fresh` checks again instead of the last result (up to 2 h old). */
+    aiFollowUps: (fresh = false) => request<FollowUpsResult>(`/ai/follow-ups${fresh ? "?fresh=1" : ""}`, { timeoutMs: 180_000 }),
 
     // Scheduled mail
     scheduled: () => request<ScheduledMail[]>("/scheduled"),

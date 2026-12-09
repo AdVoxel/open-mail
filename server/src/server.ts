@@ -5,6 +5,7 @@ import {
   describe,
   MailError,
   type AccountInfo,
+  type AiService,
   type BlockList,
   type CalendarService,
   type ContactBioService,
@@ -35,6 +36,7 @@ export interface ServerOptions {
   calendars: CalendarService;
   contacts: ContactService;
   bio: ContactBioService;
+  ai: AiService;
   lock: LockService;
   googleClient: GoogleClientSettings;
   tracking: TrackingStore;
@@ -204,6 +206,19 @@ const GoogleClientSchema = z.object({
   clientSecret: z.string().trim().min(10, "Paste the whole client secret").max(200),
 });
 
+const AiProviderSchema = z.enum(["openai", "deepseek"]);
+const AiSettingsSchema = z.object({
+  provider: AiProviderSchema.optional(),
+  models: z.partialRecord(AiProviderSchema, z.string().trim().min(1).max(100)).optional(),
+  keys: z.partialRecord(AiProviderSchema, z.string().trim().min(10, "Paste the whole API key").max(300).nullable()).optional(),
+  followUps: z.object({ enabled: z.boolean().optional(), afterDays: z.number().int().min(1).max(14).optional() }).optional(),
+});
+const AiTextSchema = z.object({
+  action: z.enum(["improve", "translate", "fix"]),
+  text: z.string().max(30_000),
+  language: z.string().trim().max(60).optional(),
+});
+
 const PasswordSchema = z.object({ password: z.string().min(1).max(200) });
 const SetPasswordSchema = PasswordSchema.extend({ currentPassword: z.string().max(200).optional() });
 const ResetRequestSchema = z.object({ accountId: z.string().min(1) });
@@ -242,6 +257,7 @@ export function startServer({
   calendars,
   contacts,
   bio,
+  ai,
   lock,
   googleClient,
   tracking,
@@ -475,6 +491,13 @@ export function startServer({
 
     // Scheduled mail
     // Google OAuth client (for Google sign-in and Google Calendar)
+    // AI (OpenAI or DeepSeek): settings, then requests made with the saved key.
+    ["GET", "/api/ai", () => ai.settings()],
+    ["PUT", "/api/ai", async (req) => ai.update(parse(AiSettingsSchema, await readJson(req)))],
+    ["GET", "/api/ai/models", (_req, _params, url) => ai.models(parse(AiProviderSchema, url.searchParams.get("provider")))],
+    ["POST", "/api/ai/text", async (req) => ai.text(parse(AiTextSchema, await readJson(req)))],
+    ["GET", "/api/ai/follow-ups", (_req, _params, url) => ai.followUps(url.searchParams.has("fresh"))],
+
     ["GET", "/api/google-client", () => googleClient.status()],
     [
       "PUT",

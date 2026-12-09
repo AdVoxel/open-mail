@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { CalendarClock, Minus, Paperclip, Send, Trash2, TriangleAlert, X } from "lucide-react-native";
+import { CalendarClock, Minus, Paperclip, Send, Sparkles, Trash2, TriangleAlert, X } from "lucide-react-native";
 import {
   draftToHtml,
   formatAddress,
@@ -18,6 +18,7 @@ import { Pressable } from "@/components/ui/pressable";
 import { Switch } from "@/components/ui/switch";
 import { Text } from "@/components/ui/text";
 import { ColorDot, Header, IconButton, Loading, Segmented, useConfirm, useNotify, type NotifyOptions } from "@/src/components/kit";
+import { AiAssist } from "@/src/components/AiAssist";
 import { RecipientInput } from "@/src/components/RecipientInput";
 import { RichEditor } from "@/src/components/RichEditor";
 import { SignaturePreview } from "@/src/components/SignaturePreview";
@@ -29,6 +30,7 @@ import { useDrafts, type ComposeParams, type MinimizedDraft } from "@/src/lib/dr
 import { refreshScheduled } from "@/src/lib/scheduledCount";
 import { useSendDelay } from "@/src/lib/sendDelay";
 import { useAutoDrafts, useSignaturePosition, useTrackOpens } from "@/src/lib/composePrefs";
+import { useAi } from "@/src/lib/ai";
 import { useMail } from "@/src/lib/mail";
 import { useColors } from "@/src/lib/theme";
 
@@ -346,6 +348,16 @@ export default function ComposeScreen() {
     };
   }, [autoDrafts, mode, saveDraft]);
 
+  // AI: improve, translate or correct the text (shown when the server offers it).
+  const ai = useAi();
+  const [aiOpen, setAiOpen] = useState(false);
+  const replaceBody = (next: { html: string | null; text: string }) => {
+    edited.current = true;
+    setText(next.text);
+    setHtml(next.html);
+    setSeed((s) => ({ html: next.html ?? draftToHtml(next.text), text: next.text, version: s.version + 1 }));
+  };
+
   const removeQuote = () => {
     const stripped = stripQuote(html, text);
     edited.current = true;
@@ -554,6 +566,7 @@ export default function ComposeScreen() {
         }
         right={
           <>
+            {ai.settings ? <IconButton icon={Sparkles} label="AI: improve, translate, fix" active={aiOpen} onPress={() => setAiOpen((o) => !o)} disabled={loading} /> : null}
             <IconButton icon={Trash2} label="Discard" onPress={() => void discard()} disabled={busy} />
             <IconButton icon={Paperclip} label="Attach files" onPress={() => void attach()} disabled={busy || loading} />
             <IconButton icon={CalendarClock} label={mode === "edit" ? "Reschedule" : "Schedule send"} onPress={() => setPickerOpen(true)} disabled={busy || loading} />
@@ -680,6 +693,8 @@ export default function ComposeScreen() {
               ))}
             </View>
           ) : null}
+
+          {aiOpen ? <AiAssist html={html} text={text} onReplace={replaceBody} onClose={() => setAiOpen(false)} /> : null}
 
           <RichEditor
             key={seed.version}

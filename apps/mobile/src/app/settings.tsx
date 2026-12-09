@@ -11,6 +11,7 @@ import {
   type MailLabel,
   type BlockKind,
   type BlockRule,
+  type AiProvider,
 } from "@mail-app/api-client";
 import { Button, ButtonText } from "@/components/ui/button";
 import { Pressable } from "@/components/ui/pressable";
@@ -32,6 +33,7 @@ import {
   useConfirm,
   useNotify,
 } from "@/src/components/kit";
+import { useAi } from "@/src/lib/ai";
 import { useApi, useConnection } from "@/src/lib/connection";
 import { useIsWide } from "@/src/lib/format";
 import { CHECK_INTERVALS, useMail, type CheckInterval } from "@/src/lib/mail";
@@ -560,6 +562,210 @@ function SendDelaySection() {
   );
 }
 
+// -------------------------------------------------------------------- AI
+
+const AI_PROVIDERS: { value: AiProvider; label: string; keyHint: string; keyUrl: string }[] = [
+  { value: "openai", label: "OpenAI", keyHint: "sk-…", keyUrl: "https://platform.openai.com/api-keys" },
+  { value: "deepseek", label: "DeepSeek", keyHint: "sk-…", keyUrl: "https://platform.deepseek.com/api_keys" },
+];
+const FOLLOW_UP_DAYS = [1, 2, 3, 5, 7] as const;
+
+/** One service's API key: saved (masked, with Remove) or a field to paste it. */
+function AiKeyRow({ provider }: { provider: (typeof AI_PROVIDERS)[number] }) {
+  const { settings, save } = useAi();
+  const notify = useNotify();
+  const [value, setValue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const saved = settings?.keys[provider.value] ?? null;
+
+  const run = async (key: string | null) => {
+    setBusy(true);
+    try {
+      await save({ keys: { [provider.value]: key } });
+      setValue("");
+      notify(key ? `${provider.label} key saved` : `${provider.label} key removed`);
+    } catch (e) {
+      notify(`Couldn't save the ${provider.label} key`, (e as Error).message, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <View className="gap-1.5">
+      <Text size="sm" className="font-medium">
+        {provider.label} API key
+      </Text>
+      {saved ? (
+        <View className="flex-row items-center gap-2">
+          <Text size="sm" className="flex-1 text-muted-foreground">
+            Saved · {saved}
+          </Text>
+          <Button size="sm" variant="outline" className="rounded-lg" disabled={busy} onPress={() => void run(null)}>
+            <ButtonText>Remove</ButtonText>
+          </Button>
+        </View>
+      ) : (
+        <View className="flex-row items-center gap-2">
+          <TextInput
+            value={value}
+            onChangeText={setValue}
+            placeholder={provider.keyHint}
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+            className={`${inputClass} flex-1`}
+          />
+          <Button size="sm" className="rounded-lg" disabled={busy || value.trim().length < 10} onPress={() => void run(value.trim())}>
+            <ButtonText>{busy ? "Checking…" : "Save"}</ButtonText>
+          </Button>
+        </View>
+      )}
+      {!saved ? (
+        <Text size="xs" className="text-muted-foreground">
+          Create one at{" "}
+          <Text size="xs" className="text-foreground underline" onPress={() => void Linking.openURL(provider.keyUrl)}>
+            {provider.keyUrl.replace("https://", "")}
+          </Text>
+          . It&apos;s checked, then kept encrypted on your server; the apps never get it back.
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+/** The model for the chosen service: typed, or picked from the ones the key can use. */
+function AiModelPicker({ provider }: { provider: AiProvider }) {
+  const api = useApi();
+  const notify = useNotify();
+  const { settings, save } = useAi();
+  const current = settings?.models[provider] ?? "";
+  const [value, setValue] = useState(current);
+  const [models, setModels] = useState<string[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const hasKey = Boolean(settings?.keys[provider]);
+
+  useEffect(() => {
+    setValue(current);
+    setModels(null);
+  }, [provider, current]);
+
+  const pick = async (model: string) => {
+    setValue(model);
+    try {
+      await save({ models: { [provider]: model } });
+    } catch (e) {
+      notify("Couldn't change the model", (e as Error).message, "error");
+    }
+  };
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      setModels(await api.aiModels(provider));
+    } catch (e) {
+      notify("Couldn't load the models", (e as Error).message, "error");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <View className="gap-1.5">
+      <Text size="sm" className="font-medium">
+        Model
+      </Text>
+      <View className="flex-row items-center gap-2">
+        <TextInput value={value} onChangeText={setValue} autoCapitalize="none" autoCorrect={false} className={`${inputClass} flex-1`} />
+        {value.trim() && value.trim() !== current ? (
+          <Button size="sm" className="rounded-lg" onPress={() => void pick(value.trim())}>
+            <ButtonText>Use</ButtonText>
+          </Button>
+        ) : null}
+        {hasKey ? (
+          <Button size="sm" variant="outline" className="rounded-lg" disabled={loading} onPress={() => void load()}>
+            <ButtonText>{loading ? "Loading…" : "Show models"}</ButtonText>
+          </Button>
+        ) : null}
+      </View>
+      {models ? (
+        <View className="flex-row flex-wrap gap-1.5 pt-1">
+          {models.map((m) => (
+            <Pressable
+              key={m}
+              onPress={() => void pick(m)}
+              className={`rounded-full border px-2.5 py-1 ${m === current ? "border-primary bg-primary" : "border-border data-[hover=true]:bg-accent"}`}
+            >
+              <Text size="xs" className={m === current ? "text-primary-foreground" : "text-foreground"}>
+                {m}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function AiSection() {
+  const { settings, save } = useAi();
+  const notify = useNotify();
+  if (!settings) {
+    return (
+      <Card className="p-4">
+        <Text size="sm" className="text-muted-foreground">
+          Your server doesn&apos;t offer AI yet: update it to use OpenAI or DeepSeek here.
+        </Text>
+      </Card>
+    );
+  }
+  const change = (update: Parameters<typeof save>[0]) => void save(update).catch((e: Error) => notify("Couldn't save", e.message, "error"));
+  const chosen = AI_PROVIDERS.find((p) => p.value === settings.provider)!;
+  return (
+    <Card className="gap-4 p-4">
+      <View>
+        <Text size="sm" className="font-medium">
+          Service
+        </Text>
+        <Text size="xs" className="text-muted-foreground">
+          Used to improve, translate and correct what you write in Compose, and to spot mail waiting for your reply. Your text is sent
+          to this service when you use them.
+        </Text>
+      </View>
+      <View className="items-start">
+        <Segmented value={settings.provider} onChange={(provider) => change({ provider })} options={AI_PROVIDERS.map((p) => ({ value: p.value, label: p.label }))} />
+      </View>
+      <AiKeyRow key={chosen.value} provider={chosen} />
+      <AiModelPicker provider={settings.provider} />
+      <ToggleRow
+        label="Remind me of mail waiting for my reply"
+        hint="A notice in the app about inbox mail from people (not newsletters or notifications) that you haven't answered. Checked every hour; uses the AI service."
+        value={settings.followUps.enabled}
+        onChange={(enabled) => change({ followUps: { enabled } })}
+      />
+      {settings.followUps.enabled ? (
+        <View className="gap-1.5">
+          <Text size="sm" className="font-medium">
+            After waiting
+          </Text>
+          <View className="items-start">
+            <Segmented
+              value={String(settings.followUps.afterDays)}
+              onChange={(v) => change({ followUps: { afterDays: Number(v) } })}
+              options={FOLLOW_UP_DAYS.map((d) => ({ value: String(d), label: d === 1 ? "1 day" : `${d} days` }))}
+            />
+          </View>
+        </View>
+      ) : null}
+      {!settings.ready ? (
+        <Text size="xs" className="text-muted-foreground">
+          Add a {chosen.label} API key to turn these on.
+        </Text>
+      ) : null}
+    </Card>
+  );
+}
+
 // --------------------------------------------------------- notifications
 
 function NotificationsSection() {
@@ -1027,6 +1233,9 @@ export default function SettingsScreen() {
 
         <SectionTitle>Notifications</SectionTitle>
         <NotificationsSection />
+
+        <SectionTitle>AI</SectionTitle>
+        <AiSection />
 
         <SectionTitle>Labels</SectionTitle>
         <LabelsSection />

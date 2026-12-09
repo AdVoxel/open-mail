@@ -2,7 +2,7 @@ import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from "node:
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { HostConfig } from "./presets.js";
-import type { AccountUpdate, AuthType } from "./types.js";
+import type { AccountUpdate, AiProvider, AuthType } from "./types.js";
 
 /** Encrypts secrets at rest. */
 export interface SecretCipher {
@@ -62,6 +62,16 @@ interface ConfigFile {
   accounts: StoredAccount[];
   /** Google OAuth client saved from the apps (the secret encrypted). Environment variables win over it. */
   google?: { clientId: string; clientSecret: string };
+  /** AI settings saved from the apps (keys encrypted). */
+  ai?: StoredAi;
+}
+
+/** AI settings as saved: the API keys encrypted. */
+export interface StoredAi {
+  provider: AiProvider;
+  models: Partial<Record<AiProvider, string>>;
+  keys: Partial<Record<AiProvider, string>>;
+  followUps: { enabled: boolean; afterDays: number };
 }
 
 /** Accounts added through the API, saved as JSON with secrets encrypted. */
@@ -73,7 +83,7 @@ export class ConfigStore {
     private cipher: SecretCipher,
   ) {
     const raw = existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as Partial<ConfigFile>) : {};
-    this.data = { version: 2, accounts: raw.accounts ?? [], google: raw.google };
+    this.data = { version: 2, accounts: raw.accounts ?? [], google: raw.google, ai: raw.ai };
   }
 
   accounts(): StoredAccount[] {
@@ -136,6 +146,23 @@ export class ConfigStore {
 
   setGoogleClient(client: { clientId: string; clientSecret: string } | null): void {
     this.data.google = client ? { clientId: client.clientId, clientSecret: this.cipher.encrypt(client.clientSecret) } : undefined;
+    this.save();
+  }
+
+  /** The AI settings with the keys decrypted. */
+  ai(): StoredAi | undefined {
+    const ai = this.data.ai;
+    if (!ai) return undefined;
+    const keys: StoredAi["keys"] = {};
+    for (const [provider, secret] of Object.entries(ai.keys) as [AiProvider, string][]) keys[provider] = this.cipher.decrypt(secret);
+    return { ...ai, keys };
+  }
+
+  /** Saves the AI settings, encrypting the keys. */
+  setAi(ai: StoredAi): void {
+    const keys: StoredAi["keys"] = {};
+    for (const [provider, key] of Object.entries(ai.keys) as [AiProvider, string][]) if (key) keys[provider] = this.cipher.encrypt(key);
+    this.data.ai = { ...ai, keys };
     this.save();
   }
 

@@ -385,3 +385,73 @@ export interface ScheduledMail extends OutgoingMail {
 export interface SendResult {
   messageId: string;
 }
+
+// ------------------------------------------------------------------- AI
+
+/** The AI services the apps can use (both speak the OpenAI chat API). */
+export type AiProvider = "openai" | "deepseek";
+
+/** AI settings as the apps see them: saved keys only as a masked hint. */
+export interface AiSettings {
+  /** The service used for requests. */
+  provider: AiProvider;
+  /** The model used with each service. */
+  models: Record<AiProvider, string>;
+  /** Saved keys, masked ("sk-…1a2b"); null when none. */
+  keys: Record<AiProvider, string | null>;
+  /** In-app notices about mail that has waited too long for your reply. */
+  followUps: { enabled: boolean; afterDays: number };
+  /** The chosen service has a key: AI features can be used. */
+  ready: boolean;
+}
+
+/** Changes to the AI settings; a key of null removes it. */
+export interface AiSettingsUpdate {
+  provider?: AiProvider;
+  models?: Partial<Record<AiProvider, string>>;
+  keys?: Partial<Record<AiProvider, string | null>>;
+  followUps?: Partial<AiSettings["followUps"]>;
+}
+
+export type AiAction = "improve" | "translate" | "fix";
+
+export interface AiTextRequest {
+  action: AiAction;
+  /** What you wrote (plain text, without the quoted message). */
+  text: string;
+  /** For "translate": the language to translate into. */
+  language?: string;
+}
+
+/** A mistake "fix" found: `original` is copied exactly from the text. */
+export interface AiTextError {
+  original: string;
+  correction: string;
+  reason: string;
+}
+
+export interface AiTextResult {
+  /** The improved, translated or corrected text. */
+  text: string;
+  /** "fix": the mistakes, in order. */
+  errors?: AiTextError[];
+  /** "improve": what changed, in a sentence. */
+  notes?: string;
+}
+
+/** Mail waiting for your reply for longer than the chosen number of days. */
+export interface FollowUp {
+  accountId: AccountId;
+  folder: string;
+  uid: number;
+  subject: string;
+  from: Address;
+  date: string;
+  /** Why it seems to need a reply, in a few words. */
+  reason: string;
+}
+
+export interface FollowUpsResult {
+  items: FollowUp[];
+  checkedAt: string;
+}

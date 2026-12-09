@@ -8,6 +8,7 @@ import {
   BlockList,
   CalendarService,
   checkGoogleClient,
+  AiService,
   ContactBioService,
   ContactService,
   EventReminders,
@@ -51,6 +52,7 @@ const mail = new MailService({ store, google });
 const calendars = new CalendarService(mail, store, google);
 const contacts = new ContactService(join(dataDir, "contacts.json"), mail, store, google);
 const bio = new ContactBioService(join(dataDir, "bio.json"));
+const ai = new AiService(store, mail);
 const reminders = new EventReminders(calendars);
 const scheduler = new Scheduler(join(dataDir, "scheduled.json"), mail);
 const watcher = new NewMailWatcher(mail);
@@ -78,6 +80,7 @@ const server = startServer({
   calendars,
   contacts,
   bio,
+  ai,
   tracking: new TrackingStore(join(dataDir, "tracking.json")),
   publicUrl: process.env.MAIL_APP_PUBLIC_URL || undefined,
   // The web app's address(es), comma-separated: its own image loads aren't counted as opens.
