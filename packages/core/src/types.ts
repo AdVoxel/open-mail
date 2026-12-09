@@ -399,8 +399,6 @@ export interface AiSettings {
   models: Record<AiProvider, string>;
   /** Saved keys, masked ("sk-…1a2b"); null when none. */
   keys: Record<AiProvider, string | null>;
-  /** In-app notices about mail that has waited too long for your reply. */
-  followUps: { enabled: boolean; afterDays: number };
   /** The chosen service has a key: AI features can be used. */
   ready: boolean;
 }
@@ -410,7 +408,6 @@ export interface AiSettingsUpdate {
   provider?: AiProvider;
   models?: Partial<Record<AiProvider, string>>;
   keys?: Partial<Record<AiProvider, string | null>>;
-  followUps?: Partial<AiSettings["followUps"]>;
 }
 
 export type AiAction = "improve" | "translate" | "fix";
@@ -439,7 +436,10 @@ export interface AiTextResult {
   notes?: string;
 }
 
-/** Mail waiting for your reply for longer than the chosen number of days. */
+/**
+ * A conversation waiting for your reply: its last message is from someone else,
+ * sent to you (not only in Cc), and you haven't answered it for a few days.
+ */
 export interface FollowUp {
   accountId: AccountId;
   folder: string;
@@ -447,8 +447,8 @@ export interface FollowUp {
   subject: string;
   from: Address;
   date: string;
-  /** Why it seems to need a reply, in a few words. */
-  reason: string;
+  /** The conversation's key, to ignore it. */
+  conversation: string;
 }
 
 export interface FollowUpsResult {

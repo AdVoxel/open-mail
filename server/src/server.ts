@@ -6,6 +6,7 @@ import {
   MailError,
   type AccountInfo,
   type AiService,
+  type FollowUpService,
   type BlockList,
   type CalendarService,
   type ContactBioService,
@@ -37,6 +38,7 @@ export interface ServerOptions {
   contacts: ContactService;
   bio: ContactBioService;
   ai: AiService;
+  followUps: FollowUpService;
   lock: LockService;
   googleClient: GoogleClientSettings;
   tracking: TrackingStore;
@@ -211,8 +213,8 @@ const AiSettingsSchema = z.object({
   provider: AiProviderSchema.optional(),
   models: z.partialRecord(AiProviderSchema, z.string().trim().min(1).max(100)).optional(),
   keys: z.partialRecord(AiProviderSchema, z.string().trim().min(10, "Paste the whole API key").max(300).nullable()).optional(),
-  followUps: z.object({ enabled: z.boolean().optional(), afterDays: z.number().int().min(1).max(14).optional() }).optional(),
 });
+const IgnoreFollowUpSchema = z.object({ conversation: z.string().min(1).max(1000), date: z.iso.datetime() });
 const AiTextSchema = z.object({
   action: z.enum(["improve", "translate", "fix"]),
   text: z.string().max(30_000),
@@ -258,6 +260,7 @@ export function startServer({
   contacts,
   bio,
   ai,
+  followUps,
   lock,
   googleClient,
   tracking,
@@ -496,7 +499,18 @@ export function startServer({
     ["PUT", "/api/ai", async (req) => ai.update(parse(AiSettingsSchema, await readJson(req)))],
     ["GET", "/api/ai/models", (_req, _params, url) => ai.models(parse(AiProviderSchema, url.searchParams.get("provider")))],
     ["POST", "/api/ai/text", async (req) => ai.text(parse(AiTextSchema, await readJson(req)))],
-    ["GET", "/api/ai/follow-ups", (_req, _params, url) => ai.followUps(url.searchParams.has("fresh"))],
+
+    // Mail waiting for your reply (a rule, no AI): ?afterDays=3; Ignore until someone writes again.
+    ["GET", "/api/follow-ups", (_req, _params, url) => followUps.list(Math.max(1, intParam(url, "afterDays", 3, 30)), url.searchParams.has("fresh"))],
+    [
+      "POST",
+      "/api/follow-ups/ignore",
+      async (req) => {
+        const { conversation, date } = parse(IgnoreFollowUpSchema, await readJson(req));
+        followUps.ignore(conversation, date);
+        return { ok: true };
+      },
+    ],
 
     ["GET", "/api/google-client", () => googleClient.status()],
     [

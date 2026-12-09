@@ -10,6 +10,7 @@ import {
   ShieldBan,
   SquareArrowOutUpRight,
   Forward,
+  Hourglass,
   Inbox,
   Mail,
   MailOpen,
@@ -36,6 +37,7 @@ import { Text } from "@/components/ui/text";
 import { useApi } from "@/src/lib/connection";
 import { formatFullDate, formatListDate, formatSize } from "@/src/lib/format";
 import { useMail, useSenderColor } from "@/src/lib/mail";
+import { useFollowUps, waitingDays } from "@/src/lib/followUps";
 import { isPopout, openInNewWindow } from "@/src/lib/popout";
 import { useColors } from "@/src/lib/theme";
 import { useMessageActions } from "@/src/lib/useMessageActions";
@@ -308,6 +310,7 @@ export function Reader({
   const [movePicker, setMovePicker] = useState(false);
   const [spamPicker, setSpamPicker] = useState(false);
   const actions = useMessageActions();
+  const followUps = useFollowUps();
   const [message, setMessage] = useState<MailMessage | null>(null);
   const [thread, setThread] = useState<MessageHeader[] | null>(null);
   // Opens of the conversation's tracked messages, by Message-ID, for the collapsed entries.
@@ -520,6 +523,8 @@ export function Reader({
 
   // Newest first; the opened message is always part of it.
   const entries: MessageHeader[] = thread?.some((h) => messageKey(h) === key) ? thread : [message];
+  // The conversation is waiting for your reply (its last message, 3+ days).
+  const waiting = entries.map(followUps.waitingFor).find(Boolean);
 
   return (
     <View className="flex-1 bg-background">
@@ -546,6 +551,18 @@ export function Reader({
             <Text size="sm" className="text-muted-foreground">
               {entries.length} messages, newest first
             </Text>
+          ) : null}
+          {waiting ? (
+            <View className="mt-2 flex-row flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-amber-500/50 bg-amber-500/10 px-3 py-2">
+              <Hourglass size={15} color="#d97706" />
+              <Text size="sm" className="min-w-0 flex-1">
+                Waiting for your reply for {waitingDays(waiting)} {waitingDays(waiting) === 1 ? "day" : "days"} · last message from{" "}
+                {displayName(waiting.from)}
+              </Text>
+              <Button size="sm" variant="outline" className="rounded-lg" onPress={() => void followUps.ignore(waiting)}>
+                <ButtonText>Ignore</ButtonText>
+              </Button>
+            </View>
           ) : null}
           {labelPicker ? (
             <View className="mt-2 gap-2 rounded-xl border border-border p-3">

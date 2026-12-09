@@ -34,6 +34,7 @@ import {
   useNotify,
 } from "@/src/components/kit";
 import { useAi } from "@/src/lib/ai";
+import { FOLLOW_UP_DAYS, useFollowUps } from "@/src/lib/followUps";
 import { useApi, useConnection } from "@/src/lib/connection";
 import { useIsWide } from "@/src/lib/format";
 import { CHECK_INTERVALS, useMail, type CheckInterval } from "@/src/lib/mail";
@@ -568,7 +569,6 @@ const AI_PROVIDERS: { value: AiProvider; label: string; keyHint: string; keyUrl:
   { value: "openai", label: "OpenAI", keyHint: "sk-…", keyUrl: "https://platform.openai.com/api-keys" },
   { value: "deepseek", label: "DeepSeek", keyHint: "sk-…", keyUrl: "https://platform.deepseek.com/api_keys" },
 ];
-const FOLLOW_UP_DAYS = [1, 2, 3, 5, 7] as const;
 
 /** One service's API key: saved (masked, with Remove) or a field to paste it. */
 function AiKeyRow({ provider }: { provider: (typeof AI_PROVIDERS)[number] }) {
@@ -728,8 +728,8 @@ function AiSection() {
           Service
         </Text>
         <Text size="xs" className="text-muted-foreground">
-          Used to improve, translate and correct what you write in Compose, and to spot mail waiting for your reply. Your text is sent
-          to this service when you use them.
+          Used to improve, translate and correct what you write in Compose. Your text is sent to this service when you use
+          them.
         </Text>
       </View>
       <View className="items-start">
@@ -737,29 +737,9 @@ function AiSection() {
       </View>
       <AiKeyRow key={chosen.value} provider={chosen} />
       <AiModelPicker provider={settings.provider} />
-      <ToggleRow
-        label="Remind me of mail waiting for my reply"
-        hint="A notice in the app about inbox mail from people (not newsletters or notifications) that you haven't answered. Checked every hour; uses the AI service."
-        value={settings.followUps.enabled}
-        onChange={(enabled) => change({ followUps: { enabled } })}
-      />
-      {settings.followUps.enabled ? (
-        <View className="gap-1.5">
-          <Text size="sm" className="font-medium">
-            After waiting
-          </Text>
-          <View className="items-start">
-            <Segmented
-              value={String(settings.followUps.afterDays)}
-              onChange={(v) => change({ followUps: { afterDays: Number(v) } })}
-              options={FOLLOW_UP_DAYS.map((d) => ({ value: String(d), label: d === 1 ? "1 day" : `${d} days` }))}
-            />
-          </View>
-        </View>
-      ) : null}
       {!settings.ready ? (
         <Text size="xs" className="text-muted-foreground">
-          Add a {chosen.label} API key to turn these on.
+          Add a {chosen.label} API key to use AI in Compose.
         </Text>
       ) : null}
     </Card>
@@ -771,21 +751,31 @@ function AiSection() {
 function NotificationsSection() {
   const notify = useNotify();
   const { supported, enabled, permission, setEnabled, test, eventAlerts, setEventAlerts } = useNotifications();
+  const followUps = useFollowUps();
   const alertsRow = (
-    <ToggleRow
-      label="Calendar alerts"
-      hint="When an event's alert is due: a notice in the app, and a system notification when those are on."
-      value={eventAlerts}
-      onChange={setEventAlerts}
-    />
+    <>
+      <ToggleRow
+        label="Calendar alerts"
+        hint="When an event's alert is due: a notice in the app, and a system notification when those are on."
+        value={eventAlerts}
+        onChange={setEventAlerts}
+      />
+      <ToggleRow
+        label="Waiting for my reply"
+        hint={`An hourglass in the list and a notice in the app when a conversation's last message is from someone else, sent to you (not only in Cc), and you haven't replied for ${FOLLOW_UP_DAYS} days. "Ignore" silences it until someone writes again.`}
+        value={followUps.enabled}
+        onChange={followUps.setEnabled}
+      />
+    </>
   );
 
   if (!supported) {
     return (
-      <Card className="p-4">
+      <Card className="gap-3 p-4">
         <Text size="sm" className="text-muted-foreground">
           New-mail notifications work in the browser and the desktop app for now. Phones are coming later.
         </Text>
+        {alertsRow}
       </Card>
     );
   }

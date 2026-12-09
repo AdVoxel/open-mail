@@ -5,6 +5,7 @@ import {
   Archive,
   Check,
   CheckCheck,
+  Hourglass,
   Eye,
   Inbox,
   List,
@@ -38,6 +39,7 @@ import { SpamPanel } from "./SpamPanel";
 import { OpensPopover } from "./OpensPopover";
 import { SwipeRow, useJustSwiped } from "./SwipeRow";
 import { Tooltip } from "./Tooltip";
+import { useFollowUps, waitingDays } from "@/src/lib/followUps";
 
 const Row = memo(function Row({
   conversation,
@@ -73,6 +75,9 @@ const Row = memo(function Row({
   const { labels: allLabels } = useMail();
   const justSwiped = useJustSwiped();
   const { latest: message, count, unread, flagged, answered, hasAttachments } = conversation;
+  // Waiting for your reply (last word not yours, sent to you, 3+ days).
+  const { waitingFor } = useFollowUps();
+  const waiting = answered ? undefined : conversation.members.map(waitingFor).find(Boolean);
   const labels = allLabels.filter((l) => conversation.labels.includes(l.id));
   const showBox = selecting || checked || rowHovered || boxHovered;
   // Unread rows get a wash of the accent color; selected and ticked rows keep their own highlight.
@@ -146,6 +151,11 @@ const Row = memo(function Row({
                 ) : null}
               </View>
             </OpensPopover>
+          ) : null}
+          {waiting ? (
+            <Tooltip label={`Waiting for your reply · ${waitingDays(waiting)} days`}>
+              <Hourglass size={13} color="#d97706" />
+            </Tooltip>
           ) : null}
           {answered ? (
             <Tooltip label="You replied to this message">

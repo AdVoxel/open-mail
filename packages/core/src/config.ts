@@ -71,7 +71,6 @@ export interface StoredAi {
   provider: AiProvider;
   models: Partial<Record<AiProvider, string>>;
   keys: Partial<Record<AiProvider, string>>;
-  followUps: { enabled: boolean; afterDays: number };
 }
 
 /** Accounts added through the API, saved as JSON with secrets encrypted. */

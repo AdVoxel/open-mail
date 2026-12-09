@@ -13,6 +13,7 @@ import { MailboxNav } from "@/src/components/MailboxNav";
 import { LockScreen } from "@/src/components/LockScreen";
 import { MinimizedDrafts } from "@/src/components/MinimizedDrafts";
 import { AiProvider } from "@/src/lib/ai";
+import { FollowUpsProvider } from "@/src/lib/followUps";
 import { ConnectionProvider, useConnection } from "@/src/lib/connection";
 import { ContactsProvider } from "@/src/lib/contacts";
 import { DraftsProvider } from "@/src/lib/drafts";
@@ -86,6 +87,7 @@ function Shell() {
       <LockProvider>
       <NotificationsProvider>
         <AiProvider>
+        <FollowUpsProvider>
         <ContactsProvider>
         <DraftsProvider>
           {isWide ? (
@@ -101,6 +103,7 @@ function Shell() {
           <MinimizedDrafts />
         </DraftsProvider>
         </ContactsProvider>
+        </FollowUpsProvider>
         </AiProvider>
       </NotificationsProvider>
       <LockScreen />

@@ -13,6 +13,7 @@ export { CalendarService } from "./calendar.js";
 export { ContactService } from "./contacts.js";
 export { ContactBioService } from "./bio.js";
 export { AiService } from "./ai.js";
+export { FollowUpService } from "./followups.js";
 export { parseVCard } from "./contacts-icloud.js";
 export { LockService } from "./lock.js";
 export { EventReminders } from "./reminders.js";

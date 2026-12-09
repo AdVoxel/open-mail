@@ -298,8 +298,13 @@ export function createMailApi(baseUrl: string, token: string) {
     saveAiSettings: (update: AiSettingsUpdate) => request<AiSettings>("/ai", { method: "PUT", body: update, timeoutMs: 30_000 }),
     aiModels: (provider: AiProvider) => request<string[]>(`/ai/models?provider=${provider}`, { timeoutMs: 30_000 }),
     aiText: (input: AiTextRequest) => request<AiTextResult>("/ai/text", { method: "POST", body: input, timeoutMs: 120_000 }),
-    /** Mail waiting for your reply; `fresh` checks again instead of the last result (up to 2 h old). */
-    aiFollowUps: (fresh = false) => request<FollowUpsResult>(`/ai/follow-ups${fresh ? "?fresh=1" : ""}`, { timeoutMs: 180_000 }),
+
+    // Mail waiting for your reply (last word not yours, sent to you, unanswered for `afterDays`)
+    followUps: (afterDays = 3, fresh = false) =>
+      request<FollowUpsResult>(`/follow-ups?afterDays=${afterDays}${fresh ? "&fresh=1" : ""}`, { timeoutMs: 120_000 }),
+    /** Stops flagging the conversation until someone writes in it after `date`. */
+    ignoreFollowUp: (conversation: string, date: string) =>
+      request<{ ok: true }>("/follow-ups/ignore", { method: "POST", body: { conversation, date } }),
 
     // Scheduled mail
     scheduled: () => request<ScheduledMail[]>("/scheduled"),
