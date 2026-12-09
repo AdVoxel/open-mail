@@ -6,8 +6,8 @@ import type { ContactHit } from "./types.js";
 
 const UA = "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0";
 const TIMEOUT_MS = 12_000;
-/** Keep the Bio short: this many results at most, in engine order. */
-const MAX_HITS = 12;
+/** Results kept from one search at most, in engine order. */
+const MAX_HITS = 30;
 
 export interface WebSearchResult {
   hits: ContactHit[];
@@ -21,7 +21,7 @@ interface Engine {
 }
 
 /** Runs every engine in parallel and joins the results, first engine first. */
-export async function webSearch(query: string): Promise<WebSearchResult> {
+export async function webSearch(query: string, maxHits = MAX_HITS): Promise<WebSearchResult> {
   const settled = await Promise.allSettled(ENGINES.map(async (engine) => ({ name: engine.name, hits: await engine.search(query) })));
   const hits: ContactHit[] = [];
   const sources: string[] = [];
@@ -36,10 +36,10 @@ export async function webSearch(query: string): Promise<WebSearchResult> {
       seen.add(key);
       hits.push({ ...hit, url: hit.url });
       contributed = true;
-      if (hits.length >= MAX_HITS) break;
+      if (hits.length >= maxHits) break;
     }
     if (contributed) sources.push(result.value.name);
-    if (hits.length >= MAX_HITS) break;
+    if (hits.length >= maxHits) break;
   }
   return { hits, sources };
 }

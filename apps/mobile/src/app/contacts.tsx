@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { FlatList, Linking, Platform, TextInput, View } from "react-native";
 import { router } from "expo-router";
-import { ArrowLeft, BadgeInfo, Check, Contact as ContactIcon, Mail, MessageCircle, Pencil, Phone, Radar, Search, Send, Settings } from "lucide-react-native";
+import { ArrowLeft, BadgeInfo, Check, Contact as ContactIcon, Mail, MessageCircle, Pencil, Phone, Radar, Search, Send, Settings, Trash2 } from "lucide-react-native";
 import type { Contact, ContactBio } from "@mail-app/api-client";
 import { Button, ButtonText } from "@/components/ui/button";
 import { Pressable } from "@/components/ui/pressable";
@@ -97,9 +97,12 @@ function ContactEditor({ contact, onDone }: { contact: Contact; onDone: () => vo
   );
 }
 
+const MATCH_LABELS = { email: "Email match", phone: "Phone match", name: "Name + company" } as const;
+
 /** The tracked web results for a contact, shown under its Bio button. */
-function ContactBioMenu({ bio, name }: { bio: ContactBio; name: string }) {
+function ContactBioMenu({ bio, name, onClear, clearing }: { bio: ContactBio; name: string; onClear: () => void; clearing: boolean }) {
   const notify = useNotify();
+  const colors = useColors();
   const openUrl = async (url: string) => {
     try {
       await Linking.openURL(url);
@@ -110,9 +113,17 @@ function ContactBioMenu({ bio, name }: { bio: ContactBio; name: string }) {
   const count = bio.hits.length;
   return (
     <View className="mt-2 gap-1.5 rounded-lg border border-border bg-muted/40 p-3">
-      <Text size="xs" className="text-muted-foreground">
-        {bio.sources.length ? `Searched ${formatListDate(bio.searchedAt)} via ${bio.sources.join(", ")}` : `Searched ${formatListDate(bio.searchedAt)}`}
-      </Text>
+      <View className="flex-row items-center gap-2">
+        <Text size="xs" className="flex-1 text-muted-foreground">
+          {bio.sources.length ? `Searched ${formatListDate(bio.searchedAt)} via ${bio.sources.join(", ")}` : `Searched ${formatListDate(bio.searchedAt)}`}
+        </Text>
+        <Pressable onPress={onClear} disabled={clearing} accessibilityLabel="Clear the Bio" className="flex-row items-center gap-1 rounded-md px-2 py-1 data-[hover=true]:bg-accent">
+          <Trash2 size={12} color={colors.muted} />
+          <Text size="xs" className="font-medium text-muted-foreground">
+            {clearing ? "Clearing…" : "Clear Bio"}
+          </Text>
+        </Pressable>
+      </View>
       {bio.error ? (
         <Text size="sm" className="text-destructive">
           {bio.error}
@@ -120,7 +131,7 @@ function ContactBioMenu({ bio, name }: { bio: ContactBio; name: string }) {
       ) : null}
       {count === 0 ? (
         <Text size="sm" className="text-muted-foreground">
-          No public information found for {name}.
+          No web page shows {name}’s email or phone.
         </Text>
       ) : (
         bio.hits.map((hit) => (
@@ -129,6 +140,7 @@ function ContactBioMenu({ bio, name }: { bio: ContactBio; name: string }) {
               {hit.title}
             </Text>
             <Text size="xs" numberOfLines={1} className="text-muted-foreground">
+              {hit.matched?.length ? `${hit.matched.map((m) => MATCH_LABELS[m]).join(" · ")} · ` : ""}
               {hit.url}
             </Text>
             {hit.snippet ? (
@@ -168,14 +180,33 @@ function ContactRow({
   const [tracking, setTracking] = useState(false);
   const [open, setOpen] = useState(false);
   const [tracked, setTracked] = useState<ContactBio | undefined>(contact.bio);
+  /** Cleared here: hidden until the next Track, even before the contacts list reloads. */
+  const [cleared, setCleared] = useState(false);
+  const [clearing, setClearing] = useState(false);
   // The newer of the two: a fresh "Track" here, or what the contacts list last brought.
-  const bio = !tracked || (contact.bio && contact.bio.searchedAt > tracked.searchedAt) ? contact.bio : tracked;
+  const bio = cleared ? undefined : !tracked || (contact.bio && contact.bio.searchedAt > tracked.searchedAt) ? contact.bio : tracked;
+  const clearBio = async () => {
+    setClearing(true);
+    try {
+      await api.clearContactBio(contact.id);
+      setCleared(true);
+      setTracked(undefined);
+      setOpen(false);
+      void reload();
+      notify("Bio cleared");
+    } catch (e) {
+      notify("Couldn't clear the Bio", (e as Error).message, "error");
+    } finally {
+      setClearing(false);
+    }
+  };
   const track = async () => {
     if (tracking) return;
     setTracking(true);
     try {
       const result = await api.trackContact(contact.id);
       setTracked(result);
+      setCleared(false);
       setOpen(true);
       void reload(); // pick the stored bio back up with the rest of the page
       if (result.hits.length) {
@@ -256,7 +287,7 @@ function ContactRow({
             </View>
           );
         })}
-        {!editing && open && bio ? <ContactBioMenu bio={bio} name={contact.name} /> : null}
+        {!editing && open && bio ? <ContactBioMenu bio={bio} name={contact.name} onClear={() => void clearBio()} clearing={clearing} /> : null}
       </View>
       {!editing ? (
         <View className="flex-row items-start">

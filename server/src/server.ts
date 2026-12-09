@@ -629,6 +629,15 @@ export function startServer({
         return found;
       },
     ],
+    // Clear: forget the contact's Bio.
+    [
+      "DELETE",
+      "/api/contacts/:id/track",
+      (_req, params) => {
+        bio.remove(params.id!);
+        return { ok: true };
+      },
+    ],
     [
       "POST",
       "/api/calendar/events/respond",

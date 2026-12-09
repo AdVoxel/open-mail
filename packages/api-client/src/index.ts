@@ -266,6 +266,8 @@ export function createMailApi(baseUrl: string, token: string) {
     trackContact: (id: string) => request<ContactBio>(`/contacts/${encodeURIComponent(id)}/track`, { method: "POST", body: {}, timeoutMs: 90_000 }),
     /** The last tracked Bio for a contact (404 when never tracked). */
     contactBio: (id: string) => request<ContactBio>(`/contacts/${encodeURIComponent(id)}/track`),
+    /** Forgets the contact's Bio. */
+    clearContactBio: (id: string) => request<{ ok: true }>(`/contacts/${encodeURIComponent(id)}/track`, { method: "DELETE" }),
 
     /** Opens of tracked mail (all of it, or the given Message-IDs). */
     tracking: (messageIds?: string[]) =>

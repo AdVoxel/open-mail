@@ -132,12 +132,14 @@ export interface ContactHit {
   title: string;
   url: string;
   snippet: string;
+  /** What of the contact the result shows: its email, phone, or full name with company. */
+  matched?: ("email" | "phone" | "name")[];
 }
 
 /** What a "Track" web search found for a contact, kept so its Bio can show it later. */
 export interface ContactBio {
   contactId: string;
-  /** The terms searched (name, email, phone, company). */
+  /** The searches run, joined with " · " (each email, each phone, name with company). */
   query: string;
   /** ISO timestamp of the search. */
   searchedAt: string;
