@@ -9,6 +9,7 @@ import { useLock } from "./lock";
 import { useMail } from "./mail";
 import { isPopout } from "./popout";
 import { loadJson, saveJson } from "./storage";
+import { useMessageActions } from "./useMessageActions";
 
 const STORAGE_KEY = "mail.notifications";
 const ALERTS_KEY = "mail.eventAlerts";
@@ -148,8 +149,12 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     );
   };
 
-  const latest = useRef({ enabled, refresh, mailbox, locked, eventAlerts, notify, markRead, remove });
-  latest.current = { enabled, refresh, mailbox, locked, eventAlerts, notify, markRead, remove };
+  // Spam: to the spam folder, and the sender is blocked from then on (Undo in the app takes both back).
+  const actions = useMessageActions();
+  const spam = (m: Ref) => void actions.reportSpam([m], { kind: "sender" });
+
+  const latest = useRef({ enabled, refresh, mailbox, locked, eventAlerts, notify, markRead, remove, spam });
+  latest.current = { enabled, refresh, mailbox, locked, eventAlerts, notify, markRead, remove, spam };
 
   useEffect(() => {
     if (!notificationsSupported) return; // needs a streaming fetch, which phones' fetch lacks
@@ -173,6 +178,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         [
           { label: "Mark as read", run: () => latest.current.markRead(message) },
           { label: "Delete", run: () => latest.current.remove(message) },
+          { label: "Spam", run: () => latest.current.spam(message) },
         ],
       );
     };
