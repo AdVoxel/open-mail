@@ -127,6 +127,27 @@ export interface CalendarPage {
   errors: { accountId: AccountId; error: string }[];
 }
 
+/** One web result found for a contact when it is tracked. */
+export interface ContactHit {
+  title: string;
+  url: string;
+  snippet: string;
+}
+
+/** What a "Track" web search found for a contact, kept so its Bio can show it later. */
+export interface ContactBio {
+  contactId: string;
+  /** The terms searched (name, email, phone, company). */
+  query: string;
+  /** ISO timestamp of the search. */
+  searchedAt: string;
+  hits: ContactHit[];
+  /** Search engines that answered (for the Bio header). */
+  sources: string[];
+  /** Set when every engine failed; else undefined. */
+  error?: string;
+}
+
 /** A person from an account's address book (Google Contacts or iCloud Contacts). */
 export interface Contact {
   /** Unique across accounts. */
@@ -138,6 +159,8 @@ export interface Contact {
   organization: string;
   /** Google's "Other contacts": people you've emailed, saved by Gmail on its own. */
   auto?: boolean;
+  /** Web results for this contact, set after "Track". */
+  bio?: ContactBio;
 }
 
 /** New values of a contact (replaces its name, company, emails and phones; the rest of the card is kept). */

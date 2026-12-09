@@ -491,14 +491,17 @@ export class MailService {
     return this.listAll("inbox", limit, unread);
   }
 
-  /** Newest messages of one kind of folder (Inbox or Sent) across every account, merged by date. */
-  async listAll(role: "inbox" | "sent", limit = 50, unread = false): Promise<MessagePage> {
+  /**
+   * Newest messages of one kind of folder (Inbox or Sent) across every account, merged by date.
+   * With a query, each account searches its folder (from, to, subject and body).
+   */
+  async listAll(role: "inbox" | "sent", limit = 50, unread = false, query?: string): Promise<MessagePage> {
     const accounts = this.listAccounts();
     const results = await Promise.allSettled(
       accounts.map(async (a) => {
-        if (role === "inbox") return this.listMessages(a.id, { limit, unread });
+        if (role === "inbox") return this.listMessages(a.id, { limit, unread, query });
         const sent = await this.folderForRole(a.id, ["sent"]);
-        return sent ? this.listMessages(a.id, { folder: sent.path, limit, unread }) : { messages: [], total: 0 };
+        return sent ? this.listMessages(a.id, { folder: sent.path, limit, unread, query }) : { messages: [], total: 0 };
       }),
     );
     const page: MessagePage = { messages: [], total: 0, errors: [] };

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { FlatList, Linking, Platform, TextInput, View } from "react-native";
 import { router } from "expo-router";
-import { ArrowLeft, Check, Contact as ContactIcon, Mail, MessageCircle, Pencil, Phone, Search, Send, Settings } from "lucide-react-native";
-import type { Contact } from "@mail-app/api-client";
+import { ArrowLeft, BadgeInfo, Check, Contact as ContactIcon, Mail, MessageCircle, Pencil, Phone, Radar, Search, Send, Settings } from "lucide-react-native";
+import type { Contact, ContactBio } from "@mail-app/api-client";
 import { Button, ButtonText } from "@/components/ui/button";
 import { Pressable } from "@/components/ui/pressable";
 import { Text } from "@/components/ui/text";
@@ -97,6 +97,52 @@ function ContactEditor({ contact, onDone }: { contact: Contact; onDone: () => vo
   );
 }
 
+/** The tracked web results for a contact, shown under its Bio button. */
+function ContactBioMenu({ bio, name }: { bio: ContactBio; name: string }) {
+  const notify = useNotify();
+  const openUrl = async (url: string) => {
+    try {
+      await Linking.openURL(url);
+    } catch (e) {
+      notify("Couldn't open the link", (e as Error).message, "error");
+    }
+  };
+  const count = bio.hits.length;
+  return (
+    <View className="mt-2 gap-1.5 rounded-lg border border-border bg-muted/40 p-3">
+      <Text size="xs" className="text-muted-foreground">
+        {bio.sources.length ? `Searched ${formatListDate(bio.searchedAt)} via ${bio.sources.join(", ")}` : `Searched ${formatListDate(bio.searchedAt)}`}
+      </Text>
+      {bio.error ? (
+        <Text size="sm" className="text-destructive">
+          {bio.error}
+        </Text>
+      ) : null}
+      {count === 0 ? (
+        <Text size="sm" className="text-muted-foreground">
+          No public information found for {name}.
+        </Text>
+      ) : (
+        bio.hits.map((hit) => (
+          <Pressable key={hit.url} onPress={() => void openUrl(hit.url)} accessibilityRole="link" accessibilityLabel={hit.title} className="gap-0.5 rounded-md p-1 data-[hover=true]:bg-accent">
+            <Text size="sm" numberOfLines={2} className="font-medium text-primary">
+              {hit.title}
+            </Text>
+            <Text size="xs" numberOfLines={1} className="text-muted-foreground">
+              {hit.url}
+            </Text>
+            {hit.snippet ? (
+              <Text size="sm" numberOfLines={4} className="text-muted-foreground">
+                {hit.snippet}
+              </Text>
+            ) : null}
+          </Pressable>
+        ))
+      )}
+    </View>
+  );
+}
+
 function ContactRow({
   contact,
   accountColor,
@@ -115,8 +161,34 @@ function ContactRow({
 }) {
   const colors = useColors();
   const notify = useNotify();
+  const api = useApi();
+  const { reload } = useContacts();
   const selectable = contact.emails.length > 0;
   const [editing, setEditing] = useState(false);
+  const [tracking, setTracking] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [tracked, setTracked] = useState<ContactBio | undefined>(contact.bio);
+  // The newer of the two: a fresh "Track" here, or what the contacts list last brought.
+  const bio = !tracked || (contact.bio && contact.bio.searchedAt > tracked.searchedAt) ? contact.bio : tracked;
+  const track = async () => {
+    if (tracking) return;
+    setTracking(true);
+    try {
+      const result = await api.trackContact(contact.id);
+      setTracked(result);
+      setOpen(true);
+      void reload(); // pick the stored bio back up with the rest of the page
+      if (result.hits.length) {
+        notify(`Found ${result.hits.length} ${result.hits.length === 1 ? "result" : "results"} for ${contact.name}`);
+      } else {
+        notify("Nothing found", "No public information was found on the web for this contact.");
+      }
+    } catch (e) {
+      notify("Couldn't track the contact", (e as Error).message, "error");
+    } finally {
+      setTracking(false);
+    }
+  };
   const write = (email: string) => router.push({ pathname: "/compose", params: { mode: "new", to: formatRecipient(contact.name, email) } });
   const openWhatsapp = async (url: string) => {
     try {
@@ -184,9 +256,16 @@ function ContactRow({
             </View>
           );
         })}
+        {!editing && open && bio ? <ContactBioMenu bio={bio} name={contact.name} /> : null}
       </View>
-      {/* Gmail's remembered addresses can't be edited (Google keeps them read-only). */}
-      {!contact.auto && !editing ? <IconButton icon={Pencil} size={16} label="Edit contact" onPress={() => setEditing(true)} /> : null}
+      {!editing ? (
+        <View className="flex-row items-start">
+          <IconButton icon={Radar} size={16} label="Track on the web" spinning={tracking} disabled={tracking} onPress={() => void track()} />
+          {bio ? <IconButton icon={BadgeInfo} size={16} label={open ? "Hide Bio" : "Show Bio"} active={open} onPress={() => setOpen(!open)} /> : null}
+          {/* Gmail's remembered addresses can't be edited (Google keeps them read-only). */}
+          {!contact.auto ? <IconButton icon={Pencil} size={16} label="Edit contact" onPress={() => setEditing(true)} /> : null}
+        </View>
+      ) : null}
     </View>
   );
 }

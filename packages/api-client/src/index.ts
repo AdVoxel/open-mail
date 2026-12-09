@@ -14,6 +14,7 @@ import type {
   Contact,
   ContactsPage,
   ContactUpdate,
+  ContactBio,
   EventInput,
   EventReminder,
   EventsPage,
@@ -145,10 +146,12 @@ export function createMailApi(baseUrl: string, token: string) {
       if (unread) query.set("unread", "1");
       return request<MessagePage>(`${acc(id)}/messages?${query}`);
     },
-    /** Newest inbox messages across all accounts. */
-    allInboxes: (limit = 50, unread = false) => request<MessagePage>(`/messages?limit=${limit}${unread ? "&unread=1" : ""}`),
-    /** Newest sent messages across all accounts. */
-    allSent: (limit = 50, unread = false) => request<MessagePage>(`/messages?mailbox=sent&limit=${limit}${unread ? "&unread=1" : ""}`),
+    /** Newest inbox messages across all accounts; with q, those matching it (from, to, subject, body). */
+    allInboxes: (limit = 50, unread = false, q?: string) =>
+      request<MessagePage>(`/messages?limit=${limit}${unread ? "&unread=1" : ""}${q ? `&q=${encodeURIComponent(q)}` : ""}`),
+    /** Newest sent messages across all accounts; with q, those matching it. */
+    allSent: (limit = 50, unread = false, q?: string) =>
+      request<MessagePage>(`/messages?mailbox=sent&limit=${limit}${unread ? "&unread=1" : ""}${q ? `&q=${encodeURIComponent(q)}` : ""}`),
     message: (id: AccountId, folder: string, uid: number) => request<MailMessage>(msg(id, folder, uid)),
     /** The message's whole conversation, newest first (including your replies from Sent). */
     thread: (id: AccountId, folder: string, uid: number) => request<MessageHeader[]>(msg(id, folder, uid, "/thread")),
@@ -259,6 +262,10 @@ export function createMailApi(baseUrl: string, token: string) {
     updateContact: (id: string, update: ContactUpdate) => request<Contact>("/contacts", { method: "PATCH", body: { id, ...update } }),
     /** Imports every account's contacts now; resolves when done. */
     refreshContacts: () => request<ContactsPage>("/contacts/refresh", { method: "POST", body: {}, timeoutMs: 120_000 }),
+    /** Searches the web for everything known about the contact; returns (and keeps) its Bio. */
+    trackContact: (id: string) => request<ContactBio>(`/contacts/${encodeURIComponent(id)}/track`, { method: "POST", body: {}, timeoutMs: 90_000 }),
+    /** The last tracked Bio for a contact (404 when never tracked). */
+    contactBio: (id: string) => request<ContactBio>(`/contacts/${encodeURIComponent(id)}/track`),
 
     /** Opens of tracked mail (all of it, or the given Message-IDs). */
     tracking: (messageIds?: string[]) =>

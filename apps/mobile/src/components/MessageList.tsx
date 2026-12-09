@@ -238,14 +238,15 @@ export function MessageList({ onOpen, isWide }: { onOpen: (m: MessageHeader) => 
   useEffect(() => setDraft(query), [query]);
   useEffect(() => setSearching(false), [mailbox]);
 
-  // The unified view filters loaded messages locally; single accounts search on the server.
+  // Every view searches on the server (Enter). In the unified views, what's loaded
+  // is also filtered by subject and sender while typing, until the search is sent.
   const messages = useMemo(() => {
-    if (!unified || !draft.trim()) return list.messages;
+    if (!unified || !draft.trim() || draft.trim() === query) return list.messages;
     const q = draft.trim().toLowerCase();
     return list.messages.filter((m) =>
       [m.subject, m.from.name, m.from.address].some((field) => field.toLowerCase().includes(q)),
     );
-  }, [unified, draft, list.messages]);
+  }, [unified, draft, query, list.messages]);
 
   // Unread only: mail read here (opened, swiped) leaves the list too, except the one open in the reader.
   const rows = useMemo(() => {
@@ -426,8 +427,8 @@ export function MessageList({ onOpen, isWide }: { onOpen: (m: MessageHeader) => 
         autoFocus
         value={draft}
         onChangeText={setDraft}
-        onSubmitEditing={() => !unified && setQuery(draft.trim())}
-        placeholder={unified ? "Filter loaded messages" : "Search this folder"}
+        onSubmitEditing={() => setQuery(draft.trim())}
+        placeholder={unified ? "Search all accounts" : "Search this folder"}
         placeholderTextColor={colors.muted}
         returnKeyType="search"
         className="h-9 flex-1 text-sm text-foreground font-sans web:outline-none"

@@ -137,7 +137,8 @@ export function MailProvider({ children }: { children: ReactNode }) {
     async (offset: number, limit: number) => {
       if (mailbox.accountId === null) {
         const count = Math.min(offset + limit, 200);
-        return mailbox.folder === ALL_SENT ? api.allSent(count, unreadOnly) : api.allInboxes(count, unreadOnly);
+        const q = query || undefined;
+        return mailbox.folder === ALL_SENT ? api.allSent(count, unreadOnly, q) : api.allInboxes(count, unreadOnly, q);
       }
       return api.messages(mailbox.accountId, { folder: mailbox.folder, offset, limit, q: query || undefined, unread: unreadOnly });
     },

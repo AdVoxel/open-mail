@@ -7,7 +7,9 @@ import {
   type AccountInfo,
   type BlockList,
   type CalendarService,
+  type ContactBioService,
   type ContactService,
+  type ContactsPage,
   type EventReminder,
   type EventReminders,
   type LockService,
@@ -32,6 +34,7 @@ export interface ServerOptions {
   reminders: EventReminders;
   calendars: CalendarService;
   contacts: ContactService;
+  bio: ContactBioService;
   lock: LockService;
   googleClient: GoogleClientSettings;
   tracking: TrackingStore;
@@ -238,6 +241,7 @@ export function startServer({
   reminders,
   calendars,
   contacts,
+  bio,
   lock,
   googleClient,
   tracking,
@@ -258,6 +262,11 @@ export function startServer({
     if (!outgoing.track) return outgoing;
     const account = mail.listAccounts().find((a) => a.id === accountId);
     return { ...outgoing, ...tracking.track(accountId, account?.address ?? "", outgoing, publicBase(req)), track: false };
+  }
+
+  /** Attaches each contact's tracked bio so its Bio menu survives reloads. */
+  function withBios(page: ContactsPage): ContactsPage {
+    return { ...page, contacts: page.contacts.map((c) => (bio.get(c.id) ? { ...c, bio: bio.get(c.id) } : c)) };
   }
 
   if (!token) throw new Error("MAIL_APP_TOKEN is required");
@@ -367,9 +376,14 @@ export function startServer({
     [
       "GET",
       "/api/messages",
-      // ?mailbox=sent: every account's Sent folder instead of the inboxes.
+      // ?mailbox=sent: every account's Sent folder instead of the inboxes. ?q= searches them.
       (_req, _params, url) =>
-        mail.listAll(url.searchParams.get("mailbox") === "sent" ? "sent" : "inbox", intParam(url, "limit", 50, 200), url.searchParams.get("unread") === "1"),
+        mail.listAll(
+          url.searchParams.get("mailbox") === "sent" ? "sent" : "inbox",
+          intParam(url, "limit", 50, 200),
+          url.searchParams.get("unread") === "1",
+          url.searchParams.get("q") ?? undefined,
+        ),
     ],
     [
       "GET",
@@ -579,7 +593,7 @@ export function startServer({
     ],
 
     // Contacts (imported from the accounts on their own; refresh to import now)
-    ["GET", "/api/contacts", () => contacts.list()],
+    ["GET", "/api/contacts", () => withBios(contacts.list())],
     [
       "PATCH",
       "/api/contacts",
@@ -593,7 +607,26 @@ export function startServer({
       "/api/contacts/refresh",
       async () => {
         await contacts.refresh();
-        return contacts.list();
+        return withBios(contacts.list());
+      },
+    ],
+    // Track: search the web for everything known about the contact, keep it, and show it as its Bio.
+    [
+      "POST",
+      "/api/contacts/:id/track",
+      async (_req, params) => {
+        const contact = contacts.list().contacts.find((c) => c.id === params.id);
+        if (!contact) throw new HttpError(404, "Contact not found; refresh the contacts and try again");
+        return bio.track(contact);
+      },
+    ],
+    [
+      "GET",
+      "/api/contacts/:id/track",
+      (_req, params) => {
+        const found = bio.get(params.id!);
+        if (!found) throw new HttpError(404, "This contact hasn't been tracked yet");
+        return found;
       },
     ],
     [
