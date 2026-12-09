@@ -41,7 +41,7 @@ import { CHECK_INTERVALS, useMail, type CheckInterval } from "@/src/lib/mail";
 import { AUTO_LOCK_OPTIONS, useLock, type AutoLock } from "@/src/lib/lock";
 import { useNotifications } from "@/src/lib/notifications";
 import { SEND_DELAYS, useSendDelay, type SendDelay } from "@/src/lib/sendDelay";
-import { useAutoDrafts, useTrackOpens } from "@/src/lib/composePrefs";
+import { useAutoDrafts, useFixBeforeSend, useTrackOpens } from "@/src/lib/composePrefs";
 import { ACCENTS, SURFACE_PRESETS, useColors, useThemeMode, type SurfaceArea } from "@/src/lib/theme";
 
 const inputClass = "h-10 rounded-lg border border-border bg-background px-3 text-sm text-foreground font-sans web:outline-none";
@@ -688,7 +688,12 @@ function AiModelPicker({ provider }: { provider: AiProvider }) {
           </Button>
         ) : null}
       </View>
-      {models ? (
+      {models && !models.length ? (
+        <Text size="xs" className="text-destructive">
+          This key can&apos;t use any chat models. Allow some (e.g. gpt-4o-mini) for the key&apos;s project in the service&apos;s dashboard
+          (OpenAI: Settings › Limits), or use a key from a project without limits.
+        </Text>
+      ) : models ? (
         <View className="flex-row flex-wrap gap-1.5 pt-1">
           {models.map((m) => (
             <Pressable
@@ -710,6 +715,7 @@ function AiModelPicker({ provider }: { provider: AiProvider }) {
 function AiSection() {
   const { settings, save } = useAi();
   const notify = useNotify();
+  const [fixBeforeSend, setFixBeforeSend] = useFixBeforeSend();
   if (!settings) {
     return (
       <Card className="p-4">
@@ -742,6 +748,12 @@ function AiSection() {
           Add a {chosen.label} API key to use AI in Compose.
         </Text>
       ) : null}
+      <ToggleRow
+        label="Check for mistakes before sending"
+        hint="Send runs Fix errors first. If it finds any, the corrections show in your email and you choose: send with the fixes, send as written, or keep editing."
+        value={fixBeforeSend}
+        onChange={setFixBeforeSend}
+      />
     </Card>
   );
 }

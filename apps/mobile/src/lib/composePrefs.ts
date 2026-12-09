@@ -34,3 +34,8 @@ export type SignaturePosition = "before-quote" | "end";
 export function useSignaturePosition(): [SignaturePosition, (position: SignaturePosition) => void] {
   return usePreference<SignaturePosition>("mail.signaturePosition", "before-quote", (v) => v === "before-quote" || v === "end");
 }
+
+/** Before sending: check what you wrote for mistakes with AI, and show the fixes to send with or without. */
+export function useFixBeforeSend(): [boolean, (on: boolean) => void] {
+  return usePreference("mail.fixBeforeSend", false, (v) => typeof v === "boolean");
+}

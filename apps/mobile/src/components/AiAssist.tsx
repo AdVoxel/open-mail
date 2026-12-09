@@ -1,51 +1,66 @@
 import { useState } from "react";
 import { TextInput, View } from "react-native";
 import { router } from "expo-router";
-import { Check, Languages, Sparkles, SpellCheck, X } from "lucide-react-native";
-import { draftToHtml, stripQuote, type AiAction, type AiTextResult } from "@mail-app/api-client";
+import { Check, Languages, Send, Sparkles, SpellCheck, Undo2, X } from "lucide-react-native";
+import type { AiAction, AiTextError } from "@mail-app/api-client";
 import { Button, ButtonText } from "@/components/ui/button";
 import { Pressable } from "@/components/ui/pressable";
 import { Text } from "@/components/ui/text";
 import { useAi } from "@/src/lib/ai";
+import { applyFixes, applyRewrite, ownText, type Body } from "@/src/lib/aiEdits";
 import { useApi } from "@/src/lib/connection";
 import { useColors } from "@/src/lib/theme";
 import { IconButton, useNotify } from "./kit";
 
 const LANGUAGES = ["English", "Português", "Español", "Français", "Deutsch", "Italiano"];
 
-function escapeHtml(text: string): string {
-  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+/** An AI change shown in the email, waiting to be kept or undone. */
+export interface AiReview {
+  action: AiAction;
+  /** The body before the change (Undo puts it back). */
+  before: Body;
+  /** "fix": the mistakes put right in the text. */
+  errors?: AiTextError[];
+  notes?: string;
+  /** Set when the check ran because you pressed Send: what to do once you choose. */
+  sending?: boolean;
 }
 
-/** The text in pieces: as written, or a mistake with its correction. */
-function highlight(text: string, result: AiTextResult) {
-  const parts: ({ kind: "text"; value: string } | { kind: "error"; original: string; correction: string })[] = [];
-  let at = 0;
-  for (const error of result.errors ?? []) {
-    const found = text.indexOf(error.original, at);
-    if (found === -1) continue;
-    if (found > at) parts.push({ kind: "text", value: text.slice(at, found) });
-    parts.push({ kind: "error", original: error.original, correction: error.correction });
-    at = found + error.original.length;
+/** Runs an AI action on what you wrote and returns the body with the change in it (null: nothing to change). */
+export async function runAi(
+  api: ReturnType<typeof useApi>,
+  action: AiAction,
+  body: Body,
+  language?: string,
+): Promise<{ body: Body; review: Omit<AiReview, "sending"> } | null> {
+  const text = ownText(body);
+  const result = await api.aiText({ action, text, language: action === "translate" ? language : undefined });
+  if (action === "fix") {
+    const errors = result.errors ?? [];
+    if (!errors.length) return null;
+    const fixed = applyFixes(body, errors);
+    if (!fixed.applied) return null;
+    return { body: fixed.body, review: { action, before: body, errors } };
   }
-  if (at < text.length) parts.push({ kind: "text", value: text.slice(at) });
-  return parts;
+  if (result.text.trim() === text.trim()) return null;
+  return { body: applyRewrite(body, result.text), review: { action, before: body, notes: result.notes } };
 }
 
 /**
- * Compose's AI panel: improve, translate or correct what you wrote (the quoted
- * message is left alone). The result is shown first; nothing changes until Replace.
+ * Compose's AI bar: improve, translate or correct what you wrote (the quoted
+ * message is left alone). The change goes straight into the email, marked, for
+ * you to keep or undo there.
  */
 export function AiAssist({
-  html,
-  text,
-  onReplace,
+  body,
+  disabled,
+  onChange,
   onClose,
 }: {
-  html: string | null;
-  text: string;
-  /** The new body: `html` is null on phones. */
-  onReplace: (next: { html: string | null; text: string }) => void;
+  body: Body;
+  /** A change is waiting to be kept or undone. */
+  disabled?: boolean;
+  onChange: (next: Body, review: AiReview) => void;
   onClose: () => void;
 }) {
   const api = useApi();
@@ -55,52 +70,23 @@ export function AiAssist({
   const [busy, setBusy] = useState<AiAction | null>(null);
   const [language, setLanguage] = useState("English");
   const [choosingLanguage, setChoosingLanguage] = useState(false);
-  const [result, setResult] = useState<{ action: AiAction; source: string; value: AiTextResult } | null>(null);
-
-  const own = stripQuote(html, text);
-  // What follows what you wrote: the quoted message, kept as it is.
-  const textTail = text.slice(own.text.length);
-  const quoteAt = html?.indexOf('<div class="quoted"') ?? -1;
-  const htmlTail = html && quoteAt !== -1 ? `<div><br></div>${html.slice(quoteAt)}` : "";
 
   const run = async (action: AiAction) => {
-    if (!own.text.trim()) {
+    if (!ownText(body).trim()) {
       notify("Write something first");
       return;
     }
     setBusy(action);
     setChoosingLanguage(false);
     try {
-      const value = await api.aiText({ action, text: own.text, language: action === "translate" ? language : undefined });
-      setResult({ action, source: own.text, value });
+      const done = await runAi(api, action, body, language);
+      if (!done) notify(action === "fix" ? "No mistakes found" : "Nothing to change");
+      else onChange(done.body, done.review);
     } catch (e) {
       notify("The AI request failed", (e as Error).message, "error");
     } finally {
       setBusy(null);
     }
-  };
-
-  const replace = () => {
-    if (!result) return;
-    const { value } = result;
-    let nextHtml: string | null = null;
-    if (html !== null) {
-      // Corrections go into the formatted text where they can, keeping bold, links, etc.
-      let ownHtml = own.html ?? "";
-      let allFound = result.action === "fix";
-      for (const error of value.errors ?? []) {
-        const at = ownHtml.indexOf(escapeHtml(error.original));
-        if (at === -1) {
-          allFound = false;
-          break;
-        }
-        ownHtml = ownHtml.slice(0, at) + escapeHtml(error.correction) + ownHtml.slice(at + escapeHtml(error.original).length);
-      }
-      nextHtml = (allFound ? ownHtml : draftToHtml(value.text)) + htmlTail;
-    }
-    onReplace({ html: nextHtml, text: value.text + textTail });
-    setResult(null);
-    notify(result.action === "fix" ? "Corrections applied" : result.action === "translate" ? "Translated" : "Text replaced");
   };
 
   if (!ready) {
@@ -120,19 +106,19 @@ export function AiAssist({
     );
   }
 
-  const stale = result && result.source !== own.text;
+  const off = busy !== null || disabled;
   return (
     <View className="my-2 gap-2 rounded-lg border border-border bg-muted/40 p-3">
       <View className="flex-row flex-wrap items-center gap-2">
-        <Button size="sm" variant="outline" className="rounded-lg" disabled={busy !== null} onPress={() => void run("improve")}>
+        <Button size="sm" variant="outline" className="rounded-lg" disabled={off} onPress={() => void run("improve")}>
           <Sparkles size={14} color={colors.foreground} strokeWidth={1.75} />
           <ButtonText>{busy === "improve" ? "Improving…" : "Improve"}</ButtonText>
         </Button>
-        <Button size="sm" variant="outline" className="rounded-lg" disabled={busy !== null} onPress={() => setChoosingLanguage((o) => !o)}>
+        <Button size="sm" variant="outline" className="rounded-lg" disabled={off} onPress={() => setChoosingLanguage((o) => !o)}>
           <Languages size={14} color={colors.foreground} strokeWidth={1.75} />
           <ButtonText>{busy === "translate" ? "Translating…" : `Translate to ${language}`}</ButtonText>
         </Button>
-        <Button size="sm" variant="outline" className="rounded-lg" disabled={busy !== null} onPress={() => void run("fix")}>
+        <Button size="sm" variant="outline" className="rounded-lg" disabled={off} onPress={() => void run("fix")}>
           <SpellCheck size={14} color={colors.foreground} strokeWidth={1.75} />
           <ButtonText>{busy === "fix" ? "Checking…" : "Fix errors"}</ButtonText>
         </Button>
@@ -160,86 +146,93 @@ export function AiAssist({
             placeholderTextColor={colors.muted}
             className="h-8 w-36 rounded-full border border-border px-3 text-xs text-foreground font-sans web:outline-none"
           />
-          <Button size="sm" className="rounded-lg" onPress={() => void run("translate")}>
+          <Button size="sm" className="rounded-lg" disabled={off} onPress={() => void run("translate")}>
             <ButtonText>Translate</ButtonText>
           </Button>
         </View>
       ) : null}
+    </View>
+  );
+}
 
-      {result ? (
-        <View className="gap-2 rounded-lg border border-border bg-background p-3">
-          {result.action === "fix" && !result.value.errors?.length ? (
-            <View className="flex-row items-center gap-2">
-              <Check size={16} color={colors.accent} />
-              <Text size="sm">No mistakes found.</Text>
-            </View>
-          ) : result.action === "fix" ? (
-            <>
-              <Text size="xs" className="text-muted-foreground">
-                {result.value.errors!.length} {result.value.errors!.length === 1 ? "mistake" : "mistakes"} found:
-              </Text>
-              <Text size="sm" selectable className="leading-6">
-                {highlight(result.source, result.value).map((part, i) =>
-                  part.kind === "text" ? (
-                    <Text key={i} size="sm">
-                      {part.value}
-                    </Text>
-                  ) : (
-                    <Text key={i} size="sm">
-                      <Text size="sm" className="bg-red-500/15 text-red-600 line-through">
-                        {part.original}
-                      </Text>
-                      <Text size="sm" className="bg-green-500/15 font-medium text-green-700">
-                        {part.correction}
-                      </Text>
-                    </Text>
-                  ),
-                )}
-              </Text>
-              <View className="gap-0.5 border-t border-border/70 pt-2">
-                {result.value.errors!.map((e, i) => (
-                  <Text key={i} size="xs" className="text-muted-foreground">
-                    <Text size="xs" className="text-red-600 line-through">
-                      {e.original}
-                    </Text>
-                    {" → "}
-                    <Text size="xs" className="font-medium text-green-700">
-                      {e.correction}
-                    </Text>
-                    {e.reason ? ` · ${e.reason}` : ""}
-                  </Text>
-                ))}
-              </View>
-            </>
-          ) : (
-            <>
-              <Text size="sm" selectable className="leading-6">
-                {result.value.text}
-              </Text>
-              {result.value.notes ? (
-                <Text size="xs" className="text-muted-foreground">
-                  {result.value.notes}
-                </Text>
-              ) : null}
-            </>
-          )}
-          {stale ? (
-            <Text size="xs" className="text-muted-foreground">
-              You changed the text since: replacing it drops those changes.
-            </Text>
-          ) : null}
-          <View className="flex-row flex-wrap gap-2">
-            {result.action !== "fix" || result.value.errors?.length ? (
-              <Button size="sm" className="rounded-lg" onPress={replace}>
-                <ButtonText>
-                  {result.action === "fix" ? `Apply ${result.value.errors!.length === 1 ? "the fix" : `${result.value.errors!.length} fixes`}` : "Replace my text"}
-                </ButtonText>
-              </Button>
-            ) : null}
-            <Button size="sm" variant="outline" className="rounded-lg" onPress={() => setResult(null)}>
-              <ButtonText>{result.action === "fix" && !result.value.errors?.length ? "OK" : "Discard"}</ButtonText>
+/**
+ * Shown in the email while an AI change is in it (highlighted): keep it or undo it.
+ * After Send's check for mistakes, it offers to send with or without the fixes.
+ */
+export function AiReviewBar({
+  review,
+  busy,
+  onKeep,
+  onUndo,
+  onSend,
+}: {
+  review: AiReview;
+  busy?: boolean;
+  onKeep: () => void;
+  onUndo: () => void;
+  /** Only for Send's check: send with the fixes (true) or as written (false). */
+  onSend: (withFixes: boolean) => void;
+}) {
+  const colors = useColors();
+  const count = review.errors?.length ?? 0;
+  const title =
+    review.action === "fix"
+      ? `${count} ${count === 1 ? "mistake" : "mistakes"} corrected${review.sending ? " before sending" : ""}`
+      : review.action === "translate"
+        ? "Translated"
+        : "Improved";
+  return (
+    <View className="my-2 gap-2 rounded-lg border border-green-600/40 bg-green-500/10 p-3">
+      <View className="flex-row flex-wrap items-center gap-2">
+        <View className="min-w-0 flex-1 gap-0.5">
+          <Text size="sm" className="font-medium">
+            {title}
+          </Text>
+          <Text size="xs" className="text-muted-foreground">
+            {review.notes ? `${review.notes} ` : ""}
+            The changes are highlighted in your email{review.action === "fix" ? " (point at one to see what it was)" : ""}.
+          </Text>
+        </View>
+        {review.sending ? (
+          <>
+            <Button size="sm" className="rounded-lg" disabled={busy} onPress={() => onSend(true)}>
+              <Send size={14} color={colors.background} strokeWidth={1.75} />
+              <ButtonText>Send with fixes</ButtonText>
             </Button>
-          </View>
+            <Button size="sm" variant="outline" className="rounded-lg" disabled={busy} onPress={() => onSend(false)}>
+              <ButtonText>Send as written</ButtonText>
+            </Button>
+            <Button size="sm" variant="outline" className="rounded-lg" disabled={busy} onPress={onUndo}>
+              <ButtonText>Cancel</ButtonText>
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button size="sm" className="rounded-lg" onPress={onKeep}>
+              <Check size={14} color={colors.background} strokeWidth={1.75} />
+              <ButtonText>Keep</ButtonText>
+            </Button>
+            <Button size="sm" variant="outline" className="rounded-lg" onPress={onUndo}>
+              <Undo2 size={14} color={colors.foreground} strokeWidth={1.75} />
+              <ButtonText>Undo</ButtonText>
+            </Button>
+          </>
+        )}
+      </View>
+      {count ? (
+        <View className="gap-0.5 border-t border-green-600/20 pt-2">
+          {review.errors!.map((e, i) => (
+            <Text key={i} size="xs" className="text-muted-foreground">
+              <Text size="xs" className="text-red-600 line-through">
+                {e.original}
+              </Text>
+              {" → "}
+              <Text size="xs" className="font-medium text-green-700">
+                {e.correction}
+              </Text>
+              {e.reason ? ` · ${e.reason}` : ""}
+            </Text>
+          ))}
         </View>
       ) : null}
     </View>

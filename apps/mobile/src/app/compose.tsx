@@ -18,7 +18,7 @@ import { Pressable } from "@/components/ui/pressable";
 import { Switch } from "@/components/ui/switch";
 import { Text } from "@/components/ui/text";
 import { ColorDot, Header, IconButton, Loading, Segmented, useConfirm, useNotify, type NotifyOptions } from "@/src/components/kit";
-import { AiAssist } from "@/src/components/AiAssist";
+import { AiAssist, AiReviewBar, runAi, type AiReview } from "@/src/components/AiAssist";
 import { RecipientInput } from "@/src/components/RecipientInput";
 import { RichEditor } from "@/src/components/RichEditor";
 import { SignaturePreview } from "@/src/components/SignaturePreview";
@@ -29,7 +29,8 @@ import { formatSize, formatWhen } from "@/src/lib/format";
 import { useDrafts, type ComposeParams, type MinimizedDraft } from "@/src/lib/drafts";
 import { refreshScheduled } from "@/src/lib/scheduledCount";
 import { useSendDelay } from "@/src/lib/sendDelay";
-import { useAutoDrafts, useSignaturePosition, useTrackOpens } from "@/src/lib/composePrefs";
+import { useAutoDrafts, useFixBeforeSend, useSignaturePosition, useTrackOpens } from "@/src/lib/composePrefs";
+import { ownText, unmark, type Body } from "@/src/lib/aiEdits";
 import { useAi } from "@/src/lib/ai";
 import { useMail } from "@/src/lib/mail";
 import { useColors } from "@/src/lib/theme";
@@ -46,6 +47,9 @@ const TITLES: Record<Mode, string> = {
 };
 
 type ServerDraft = { accountId: string; folder: string; uid: number };
+
+/** What Send or Schedule was about to do. */
+type SendIntent = { kind: "now" } | { kind: "schedule"; date: Date };
 
 /** `layer`: fields with address suggestions draw above the ones after them (web stacks every view on its own). */
 function Field({ label, children, layer }: { label: string; children: React.ReactNode; layer?: number }) {
@@ -79,6 +83,7 @@ export default function ComposeScreen() {
   const drafts = useDrafts();
   const [sendDelay] = useSendDelay();
   const [autoDrafts] = useAutoDrafts();
+  const [fixBeforeSend] = useFixBeforeSend();
   const [trackByDefault] = useTrackOpens();
   /** This message gets the open-tracking pixel (default from Settings). */
   const [track, setTrack] = useState<boolean | null>(null);
@@ -249,7 +254,7 @@ export default function ComposeScreen() {
     showCc,
     subject,
     text,
-    html,
+    html: unmark(html),
     threading,
     attachments,
     sendAt,
@@ -263,13 +268,14 @@ export default function ComposeScreen() {
     close();
   };
 
-  const mail = (): OutgoingMail => ({
+  /** The message to send or save; `body` when it was just changed (state catches up on the next render). */
+  const mail = (body: Body = { html, text }): OutgoingMail => ({
     to: to.trim(),
     cc: cc.trim() || undefined,
     bcc: bcc.trim() || undefined,
     subject: subject.trim(),
-    text,
-    html: html ?? undefined,
+    text: body.text,
+    html: unmark(body.html) ?? undefined,
     signature: withSignature && Boolean(signature),
     signaturePosition,
     track: tracking,
@@ -351,11 +357,44 @@ export default function ComposeScreen() {
   // AI: improve, translate or correct the text (shown when the server offers it).
   const ai = useAi();
   const [aiOpen, setAiOpen] = useState(false);
-  const replaceBody = (next: { html: string | null; text: string }) => {
+  /** An AI change in the email (highlighted), to keep or undo. */
+  const [review, setReview] = useState<AiReview | null>(null);
+  /** What Send was doing when its check for mistakes stopped it. */
+  const pendingSend = useRef<SendIntent | null>(null);
+  /** Send's check for mistakes is running. */
+  const [checking, setChecking] = useState(false);
+  const replaceBody = (next: Body) => {
     edited.current = true;
     setText(next.text);
     setHtml(next.html);
     setSeed((s) => ({ html: next.html ?? draftToHtml(next.text), text: next.text, version: s.version + 1 }));
+  };
+  const showAiChange = (next: Body, change: AiReview) => {
+    replaceBody(next);
+    setReview(change);
+  };
+  /** Keeps the AI change: the highlights go, the words stay. */
+  const keepAiChange = (): Body => {
+    const kept = { html: unmark(html), text };
+    replaceBody(kept);
+    setReview(null);
+    return kept;
+  };
+  const undoAiChange = (): Body | null => {
+    if (!review) return null;
+    replaceBody(review.before);
+    setReview(null);
+    pendingSend.current = null;
+    return review.before;
+  };
+  /** After Send's check: send with the fixes or as written. */
+  const finishSend = (withFixes: boolean) => {
+    const intent = pendingSend.current;
+    pendingSend.current = null;
+    const body = withFixes ? keepAiChange() : undoAiChange();
+    if (!intent || !body) return;
+    if (intent.kind === "now") void sendNow(body, true);
+    else schedule(intent.date, body, true);
   };
 
   const removeQuote = () => {
@@ -388,9 +427,10 @@ export default function ComposeScreen() {
 
   type Done = string | { title: string; description?: string; options?: NotifyOptions };
 
-  async function act(action: () => Promise<Done>) {
+  async function act(action: () => Promise<Done>, intent: SendIntent, body: Body = { html, text }, checked = false) {
     if (!validate()) return;
-    const warnings = [
+    // Already asked before Send's check for mistakes stopped it.
+    const warnings = checked ? [] : [
       toSelf ? "Your own address is in To, so you'd be replying to yourself." : "",
       otherAccount ? `It goes out from ${fromAddress}, but the message you're replying to is in ${replyAccount!.address}.` : "",
     ].filter(Boolean);
@@ -404,6 +444,26 @@ export default function ComposeScreen() {
     ) {
       return;
     }
+    // Settings › AI: check for mistakes first; the fixes show in the email to send with or without.
+    if (!checked && fixBeforeSend && ai.ready && ownText(body).trim()) {
+      setBusy(true);
+      setChecking(true);
+      try {
+        const found = await runAi(api, "fix", { html: unmark(body.html), text: body.text });
+        if (found) {
+          pendingSend.current = intent;
+          showAiChange(found.body, { ...found.review, sending: true });
+          setBusy(false);
+          setChecking(false);
+          return;
+        }
+      } catch (e) {
+        setBusy(false);
+        setChecking(false);
+        if (!(await confirm({ title: "Couldn't check for mistakes", message: `${(e as Error).message}. Send it anyway?`, confirmLabel: "Send anyway" }))) return;
+      }
+    }
+    setChecking(false);
     setBusy(true);
     try {
       const done = await action();
@@ -453,20 +513,20 @@ export default function ComposeScreen() {
     }
   };
 
-  const sendNow = () =>
+  const sendNow = (body?: Body, checked = false) =>
     act(async (): Promise<Done> => {
       // Send delay: queue it on the server for a few seconds, with Undo meanwhile.
       if (sendDelay > 0) {
         const sendAt = new Date(Date.now() + sendDelay * 1000);
         let scheduledId: string;
         if (mode === "edit" && params.scheduledId) {
-          await api.updateScheduled(params.scheduledId, { ...mail(), accountId: from, sendAt });
+          await api.updateScheduled(params.scheduledId, { ...mail(body), accountId: from, sendAt });
           scheduledId = params.scheduledId;
         } else {
-          scheduledId = (await api.schedule(from, mail(), sendAt)).id;
+          scheduledId = (await api.schedule(from, mail(body), sendAt)).id;
           markAnswered();
         }
-        const draft = snapshot();
+        const draft = { ...snapshot(), ...(body && { html: unmark(body.html), text: body.text }) };
         return {
           title: `Sending in ${sendDelay} seconds`,
           description: subject.trim() || undefined,
@@ -480,27 +540,27 @@ export default function ComposeScreen() {
         };
       }
       if (mode === "edit" && params.scheduledId) {
-        await api.updateScheduled(params.scheduledId, { ...mail(), accountId: from });
+        await api.updateScheduled(params.scheduledId, { ...mail(body), accountId: from });
         const result = await api.sendScheduledNow(params.scheduledId);
         if (result.status !== "sent") throw new Error(result.error ?? "Sending failed");
       } else {
-        await api.send(from, mail());
+        await api.send(from, mail(body));
         markAnswered();
       }
       return "Message sent";
-    });
+    }, { kind: "now" }, body, checked);
 
-  const schedule = (date: Date) => {
+  const schedule = (date: Date, body?: Body, checked = false) => {
     setPickerOpen(false);
     void act(async () => {
       if (mode === "edit" && params.scheduledId) {
-        await api.updateScheduled(params.scheduledId, { ...mail(), accountId: from, sendAt: date });
+        await api.updateScheduled(params.scheduledId, { ...mail(body), accountId: from, sendAt: date });
       } else {
-        await api.schedule(from, mail(), date);
+        await api.schedule(from, mail(body), date);
         markAnswered();
       }
       return `Scheduled for ${formatWhen(date)}`;
-    });
+    }, { kind: "schedule", date }, body, checked);
   };
 
   /** Closes, keeping what you wrote in Drafts (when saving drafts is on). */
@@ -583,7 +643,7 @@ export default function ComposeScreen() {
             ) : null}
             <Button size="sm" className="ml-1 rounded-lg" disabled={busy || loading} onPress={() => void sendNow()}>
               <Send size={14} color={colors.background} strokeWidth={2} />
-              <ButtonText>{busy ? "Sending…" : mode === "edit" ? "Send now" : "Send"}</ButtonText>
+              <ButtonText>{checking ? "Checking…" : busy ? "Sending…" : mode === "edit" ? "Send now" : "Send"}</ButtonText>
             </Button>
           </>
         }
@@ -694,7 +754,10 @@ export default function ComposeScreen() {
             </View>
           ) : null}
 
-          {aiOpen ? <AiAssist html={html} text={text} onReplace={replaceBody} onClose={() => setAiOpen(false)} /> : null}
+          {aiOpen ? <AiAssist body={{ html, text }} disabled={Boolean(review)} onChange={showAiChange} onClose={() => setAiOpen(false)} /> : null}
+          {review ? (
+            <AiReviewBar review={review} busy={busy} onKeep={() => void keepAiChange()} onUndo={() => void undoAiChange()} onSend={finishSend} />
+          ) : null}
 
           <RichEditor
             key={seed.version}
@@ -766,7 +829,7 @@ export default function ComposeScreen() {
         isOpen={pickerOpen}
         initial={sendAt}
         onClose={() => setPickerOpen(false)}
-        onPick={schedule}
+        onPick={(date) => schedule(date)}
         confirmLabel={mode === "edit" ? "Reschedule" : "Schedule"}
       />
     </KeyboardAvoidingView>

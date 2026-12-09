@@ -78,12 +78,22 @@ export class AiService {
 
   /** The chat models a service offers to this key. */
   async models(provider: AiProvider): Promise<string[]> {
+    const { name } = PROVIDERS[provider];
     const key = this.stored().keys[provider];
-    if (!key) throw new MailError(400, `Add a ${PROVIDERS[provider].name} API key first`);
-    return this.listModels(provider, key);
+    if (!key) throw new MailError(400, `Add a ${name} API key first`);
+    const { all, chat } = await this.listModels(provider, key);
+    if (!chat.length) {
+      // E.g. an OpenAI project limited to coding models.
+      throw new MailError(
+        400,
+        `This ${name} key can't use any chat models (it only has ${all.slice(0, 5).join(", ")}${all.length > 5 ? "…" : ""}). ` +
+          `Allow chat models for the key's project in ${name}'s dashboard, or use another key.`,
+      );
+    }
+    return chat;
   }
 
-  private async listModels(provider: AiProvider, key: string): Promise<string[]> {
+  private async listModels(provider: AiProvider, key: string): Promise<{ all: string[]; chat: string[] }> {
     const { name, baseUrl } = PROVIDERS[provider];
     const res = await this.call(provider, `${baseUrl}/models`, { headers: { Authorization: `Bearer ${key}` } });
     const data = (await res.json()) as { data?: { id: string }[] };
@@ -91,7 +101,7 @@ export class AiService {
     // Only models that write text (no embeddings, speech, images…).
     const chat = ids.filter((id) => !/(embed|whisper|tts|dall-e|image|audio|realtime|transcribe|moderation|search|davinci|babbage|computer-use|codex)/i.test(id));
     if (!ids.length) throw new MailError(502, `${name} sent no models for this key`);
-    return chat.sort();
+    return { all: ids.sort(), chat: chat.sort() };
   }
 
   /** Improve, translate or correct a text. */
