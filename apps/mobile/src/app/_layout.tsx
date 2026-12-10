@@ -1,9 +1,19 @@
 import "@/globals.css";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Platform, View } from "react-native";
-import { Stack } from "expo-router";
+import { router, Stack, usePathname } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { Lock, Mail } from "lucide-react-native";
+import {
+  CalendarDays,
+  Contact as ContactIcon,
+  Clock,
+  Lock,
+  Mail,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PenSquare,
+  Settings,
+} from "lucide-react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { GluestackUIProvider } from "@/components/ui/gluestack-ui-provider";
 import { Text } from "@/components/ui/text";
@@ -23,6 +33,7 @@ import { useIsWide } from "@/src/lib/format";
 import { MailProvider } from "@/src/lib/mail";
 import { NotificationsProvider } from "@/src/lib/notifications";
 import { isPopout } from "@/src/lib/popout";
+import { loadJson, saveJson } from "@/src/lib/storage";
 import { ThemeModeProvider, useColors, useSurfaceVars } from "@/src/lib/theme";
 import { useUnreadBadge } from "@/src/lib/unread";
 
@@ -49,20 +60,75 @@ function Screens() {
   );
 }
 
-/** Wide screens (desktop, tablets): a fixed sidebar next to the screens. */
+const SIDEBAR_COLLAPSED_KEY = "mail.sidebarCollapsed";
+
+/**
+ * Wide screens (desktop, tablets): a sidebar next to the screens. It can be
+ * collapsed to a narrow strip of icons; the choice is kept on this device.
+ */
 function Sidebar() {
   const colors = useColors();
   const lock = useLock();
+  const [collapsed, setCollapsedState] = useState(false);
+  useEffect(() => {
+    void loadJson<boolean>(SIDEBAR_COLLAPSED_KEY).then((saved) => typeof saved === "boolean" && setCollapsedState(saved));
+  }, []);
+  const setCollapsed = (next: boolean) => {
+    setCollapsedState(next);
+    void saveJson(SIDEBAR_COLLAPSED_KEY, next);
+  };
+
+  if (collapsed) return <SidebarRail onExpand={() => setCollapsed(false)} />;
+
   return (
     <View style={{ width: 248, backgroundColor: colors.surface }} className="border-r border-border">
-      <View className="h-14 flex-row items-center gap-2.5 border-b border-border px-5">
-        <View className="h-7 w-7 items-center justify-center rounded-lg bg-primary">
-          <Mail size={15} color={colors.background} strokeWidth={2} />
+      {/* Built like ScreenHeader (a 56px row, the border below it) so the two lines meet. */}
+      <View className="border-b border-border">
+        <View className="h-14 flex-row items-center gap-2.5 pl-5 pr-2">
+          <View className="h-7 w-7 items-center justify-center rounded-lg bg-primary">
+            <Mail size={15} color={colors.background} strokeWidth={2} />
+          </View>
+          <Text className="flex-1 font-semibold tracking-tight">Mail</Text>
+          {lock.enabled ? <IconButton icon={Lock} size={16} label="Lock now" onPress={lock.lock} /> : null}
+          <IconButton icon={PanelLeftClose} size={16} label="Collapse sidebar" onPress={() => setCollapsed(true)} />
         </View>
-        <Text className="flex-1 font-semibold tracking-tight">Mail</Text>
-        {lock.enabled ? <IconButton icon={Lock} size={16} label="Lock now" onPress={lock.lock} /> : null}
       </View>
       <MailboxNav />
+    </View>
+  );
+}
+
+/** The collapsed sidebar: expand, write, then the app's sections as icons. */
+function SidebarRail({ onExpand }: { onExpand: () => void }) {
+  const colors = useColors();
+  const lock = useLock();
+  const pathname = usePathname();
+  const go = (path: "/" | "/scheduled" | "/settings" | "/calendar" | "/contacts") => router.navigate(path);
+  return (
+    <View style={{ width: 56, backgroundColor: colors.surface }} className="items-center border-r border-border">
+      <View className="w-full border-b border-border">
+        <View className="h-14 items-center justify-center">
+          <IconButton icon={PanelLeftOpen} size={16} label="Expand sidebar" onPress={onExpand} />
+        </View>
+      </View>
+      <View className="flex-1 items-center gap-1 pt-3">
+        <IconButton icon={PenSquare} label="New message" onPress={() => router.push("/compose")} />
+        <View className="my-2 h-px w-6 bg-border" />
+        <IconButton icon={Mail} label="Mail" active={pathname === "/" || pathname === "/message"} onPress={() => go("/")} />
+        <IconButton icon={ContactIcon} label="Contacts" active={pathname === "/contacts"} onPress={() => go("/contacts")} />
+        <IconButton
+          icon={CalendarDays}
+          label="Calendar"
+          active={pathname === "/calendar" || pathname === "/event"}
+          onPress={() => go("/calendar")}
+        />
+        <IconButton icon={Clock} label="Scheduled" active={pathname === "/scheduled"} onPress={() => go("/scheduled")} />
+        {lock.enabled ? <IconButton icon={Lock} label="Lock now" onPress={lock.lock} /> : null}
+      </View>
+      {/* As tall as the sidebar's footer, so its line stays put when collapsing. */}
+      <View className="h-12 w-full items-center justify-center border-t border-border">
+        <IconButton icon={Settings} label="Settings" active={pathname === "/settings"} onPress={() => go("/settings")} tooltipAbove />
+      </View>
     </View>
   );
 }
