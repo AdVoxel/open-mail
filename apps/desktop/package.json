@@ -1,6 +1,6 @@
 {
   "name": "@mail-app/desktop",
-  "version": "0.1.11",
+  "version": "0.1.12",
   "private": true,
   "homepage": "https://mail.advoxel.com",
   "type": "module",
