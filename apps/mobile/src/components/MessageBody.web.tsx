@@ -50,13 +50,27 @@ function QuoteToggle({ shown, onPress }: { shown: boolean; onPress: () => void }
  * How tall the message's content is. Not the document's scrollHeight: that is
  * never less than the frame itself, so the frame could grow but never shrink
  * (hiding quoted text left it big).
+ *
+ * Measured with the frame collapsed for a moment: mail sized to the window
+ * (`min-height: 100vh`, common in newsletters and Google's reports) would
+ * otherwise grow with every resize of the frame, without end. The box around
+ * it keeps its height meanwhile, so the reader doesn't lose its scroll position.
+ * All in one go, nothing is painted in between.
  */
 function contentHeight(frame: HTMLIFrameElement): number {
   const body = frame.contentDocument?.body;
   if (!body) return 80;
+  const box = frame.parentElement;
+  const current = frame.style.height;
+  const boxMinHeight = box?.style.minHeight ?? "";
+  if (box) box.style.minHeight = `${box.offsetHeight}px`;
+  frame.style.height = "0px";
   const style = frame.contentWindow?.getComputedStyle(body);
   const margins = style ? (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0) : 0;
-  return Math.max(80, Math.ceil(body.getBoundingClientRect().height + margins));
+  const height = Math.max(80, Math.ceil(body.getBoundingClientRect().height + margins));
+  frame.style.height = current;
+  if (box) box.style.minHeight = boxMinHeight;
+  return height;
 }
 
 /**
