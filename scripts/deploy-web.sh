@@ -82,6 +82,15 @@ done < <(find "$out/_expo" -type f \( -name '*.js' -o -name '*.css' \) -print0)
 grep -q "$public_base/_expo/" "$out/index.html" || { echo "Couldn't point index.html at $public_base" >&2; exit 1; }
 if grep -rqE "\"$base_path/_expo/static/js/" "$out/_expo"; then echo "Some page chunks still load from the page's own site" >&2; exit 1; fi
 
+# The tab icon, from the CDN. Expo adds no link when public/favicon.ico is used as is, and
+# mail.advoxel.com/favicon.ico would answer with the page: always link it, with its content
+# hash in the address so browsers and the CDN pick up a new icon at once.
+if [ -f "$out/favicon.ico" ]; then
+  icon_version="$(md5sum < "$out/favicon.ico" | cut -c1-8)"
+  sed -i -E 's#<link rel="(shortcut )?icon"[^>]*>##g' "$out/index.html"
+  sed -i "s#</head>#<link rel=\"icon\" href=\"$public_base/favicon.ico?v=$icon_version\" sizes=\"16x16 32x32 48x48 64x64\"/></head>#" "$out/index.html"
+fi
+
 # Opened as …/index.html: drop that part before the app starts, or the router reads it as a page.
 sed -i 's#<head>#<head><script>if(location.pathname.endsWith("/index.html"))history.replaceState(null,"",location.pathname.slice(0,-10)+location.search+location.hash)</script>#' "$out/index.html"
 
@@ -107,7 +116,7 @@ echo "Uploading to $target…"
 # The ones rewritten above keep their names when only the CDN address changes, so they
 # aren't cached (and their CDN copies are flushed below). HTML goes last, so the live
 # page never points at files that aren't there yet.
-excludes=(--exclude '*.html' --exclude 'metadata.json' --exclude 'sw.js')
+excludes=(--exclude '*.html' --exclude 'metadata.json' --exclude 'sw.js' --exclude 'favicon.ico')
 for file in "${rewritten[@]}"; do excludes+=(--exclude "$file"); done
 s3 sync --no-delete-removed --guess-mime-type --no-mime-magic "${excludes[@]}" \
   --add-header="Cache-Control: public, max-age=31536000, immutable" "$out/" "$target/"
@@ -122,9 +131,14 @@ if [ -f "$out/sw.js" ]; then
   s3 put --mime-type=text/javascript --add-header="Cache-Control: no-cache" "$out/sw.js" "$target/sw.js"
 fi
 
+# The favicon keeps its name (the page links it with ?v=<hash>): cached a day, flushed below.
+if [ -f "$out/favicon.ico" ]; then
+  s3 put --mime-type=image/x-icon --add-header="Cache-Control: public, max-age=86400" "$out/favicon.ico" "$target/favicon.ico"
+fi
+
 # HTML: never cached, so a new deploy shows up right away.
 html=(--mime-type=text/html --add-header="Cache-Control: no-cache, no-store, must-revalidate")
-html_keys=("$prefix/index.html" "$prefix/sw.js")
+html_keys=("$prefix/index.html" "$prefix/sw.js" "$prefix/favicon.ico")
 for file in "${rewritten[@]}"; do html_keys+=("$prefix/$file"); done
 s3 put "${html[@]}" "$out/index.html" "$target/index.html"
 
