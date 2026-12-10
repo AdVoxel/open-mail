@@ -35,6 +35,7 @@ import {
 } from "@/src/components/kit";
 import { useAi } from "@/src/lib/ai";
 import { FOLLOW_UP_DAYS, useFollowUps } from "@/src/lib/followUps";
+import { useAccountMarker, type AccountMarker } from "@/src/lib/accountMarker";
 import { useApi, useConnection } from "@/src/lib/connection";
 import { useIsWide } from "@/src/lib/format";
 import { CHECK_INTERVALS, useMail, type CheckInterval } from "@/src/lib/mail";
@@ -1167,6 +1168,34 @@ function intervalLabel(seconds: number): string {
 
 // ---------------------------------------------------------------- screen
 
+/** Appearance: how each message's account shows in the list. */
+function AccountMarkerPicker() {
+  const [marker, setMarker] = useAccountMarker();
+  return (
+    <View className="gap-2">
+      <View>
+        <Text size="sm" className="font-medium">
+          Mail account in the list
+        </Text>
+        <Text size="xs" className="text-muted-foreground">
+          How each email shows which account it belongs to, in the views that mix several accounts (e.g. All inboxes).
+        </Text>
+      </View>
+      <View className="items-start">
+        <Segmented<AccountMarker>
+          value={marker}
+          onChange={setMarker}
+          options={[
+            { value: "stripe", label: "Color stripe" },
+            { value: "dotLabel", label: "Dot and name" },
+            { value: "dot", label: "Dot only" },
+          ]}
+        />
+      </View>
+    </View>
+  );
+}
+
 export default function SettingsScreen() {
   const isWide = useIsWide();
   const { accounts, groupConversations, setGroupConversations, checkInterval, setCheckInterval } = useMail();
@@ -1260,6 +1289,7 @@ export default function SettingsScreen() {
           <AccentPicker />
           <SurfacePicker area="panel" title="Main panel" hint="Behind the mail list, messages and the other screens." />
           <SurfacePicker area="drawer" title="Sidebar and drawers" hint="The mailboxes sidebar, the phone's mailboxes drawer and pop-ups." />
+          <AccountMarkerPicker />
         </Card>
       </ScrollView>
     </KeyboardAvoidingView>

@@ -272,9 +272,10 @@ export function RichEditor({ initialHtml, onChange, placeholder, autoFocus, sign
               cursor: "pointer",
             }}
           >
-            {TYPEFACES.map((t) => (
-              <option key={t.value} value={t.value} style={{ fontFamily: t.value }}>
-                {t.label}
+            {/* `{ value: font }`, not `t.value` in the style: Reanimated's Babel plugin warns about any `.value` in an inline style. */}
+            {TYPEFACES.map(({ value: font, label }) => (
+              <option key={font} value={font} style={{ fontFamily: font }}>
+                {label}
               </option>
             ))}
           </select>

@@ -39,6 +39,7 @@ import { SpamPanel } from "./SpamPanel";
 import { OpensPopover } from "./OpensPopover";
 import { SwipeRow, useJustSwiped } from "./SwipeRow";
 import { Tooltip } from "./Tooltip";
+import { useAccountMarker, type AccountMarker } from "@/src/lib/accountMarker";
 import { useFollowUps, waitingDays } from "@/src/lib/followUps";
 
 /** The yellow of the "Follow-up" button on rows waiting for your reply. */
@@ -50,6 +51,7 @@ const Row = memo(function Row({
   checked,
   selecting,
   accountLabel,
+  marker,
   showRecipients,
   tracked,
   onPress,
@@ -63,6 +65,8 @@ const Row = memo(function Row({
   /** Some row is ticked: every row shows its checkbox and a tap ticks instead of opening. */
   selecting: boolean;
   accountLabel?: { label: string; color: string };
+  /** How the account shows (Settings › Appearance); "stripe" is drawn by the SwipeRow around the row. */
+  marker: AccountMarker;
   /** Sent mail: name the recipients instead of the sender (you). */
   showRecipients?: boolean;
   /** Open tracking of this sent message, if it was tracked. */
@@ -96,12 +100,23 @@ const Row = memo(function Row({
       onHoverIn={() => setRowHovered(true)}
       onHoverOut={() => setRowHovered(false)}
       style={tinted ? { backgroundColor: rowHovered ? colors.unreadHover : colors.unread } : undefined}
-      className={`flex-row gap-3 border-b border-border/60 py-3 pl-3 pr-4 ${
+      className={`flex-row gap-3 border-b border-border/60 py-3 pr-4 ${accountLabel && marker === "stripe" ? "pl-5" : "pl-3"} ${
         selected || checked ? "bg-accent" : tinted ? "" : "data-[hover=true]:bg-accent/50"
       }`}
     >
       <View className="w-5 items-center pt-0.5">
-        {!showBox && unread ? <View style={{ backgroundColor: colors.accent }} className="absolute top-1.5 h-2 w-2 rounded-full" /> : null}
+        {/* Unread: an envelope, not a dot (dots are the accounts' colors); read: an open one, barely there. */}
+        {!showBox ? (
+          unread ? (
+            <View className="absolute top-0.5" accessibilityLabel="Unread">
+              <Mail size={15} color={colors.accent} strokeWidth={2.25} />
+            </View>
+          ) : (
+            <View className="absolute top-0.5" style={{ opacity: 0.2 }} accessibilityLabel="Read">
+              <MailOpen size={15} color={colors.muted} strokeWidth={2} />
+            </View>
+          )
+        ) : null}
         {/* Always mounted so the pointer can reach it; invisible until hovered or selecting. */}
         <Pressable
           onPress={() => onToggleSelect(conversation)}
@@ -140,6 +155,16 @@ const Row = memo(function Row({
           </Text>
         </View>
         <View className="flex-row items-center gap-1.5">
+          {accountLabel && marker === "dot" ? (
+            // On the subject's first line (20px, text-sm), however many lines it wraps to.
+            <View className="h-5 justify-center self-start">
+              <Tooltip label={accountLabel.label}>
+                <View accessibilityLabel={accountLabel.label}>
+                  <ColorDot color={accountLabel.color} />
+                </View>
+              </Tooltip>
+            </View>
+          ) : null}
           <Text size="sm" numberOfLines={1} className={`flex-1 ${unread ? "text-foreground" : "text-muted-foreground"}`}>
             {message.subject}
           </Text>
@@ -174,9 +199,9 @@ const Row = memo(function Row({
             ))}
           </View>
         ) : null}
-        {accountLabel || waiting ? (
+        {(accountLabel && marker === "dotLabel") || waiting ? (
           <View className="flex-row items-center gap-1.5">
-            {accountLabel ? (
+            {accountLabel && marker === "dotLabel" ? (
               <>
                 <ColorDot color={accountLabel.color} />
                 <Text size="xs" numberOfLines={1} className="shrink text-muted-foreground/80">
@@ -283,6 +308,7 @@ export function MessageList({ onOpen, isWide }: { onOpen: (m: MessageHeader) => 
   const [searching, setSearching] = useState(false);
   const [draft, setDraft] = useState(query);
   const unified = mailbox.accountId === null;
+  const [accountMarker] = useAccountMarker();
 
   useEffect(() => setDraft(query), [query]);
   useEffect(() => setSearching(false), [mailbox]);
@@ -520,7 +546,12 @@ export function MessageList({ onOpen, isWide }: { onOpen: (m: MessageHeader) => 
         data={rows}
         keyExtractor={(c) => messageKey(c.latest)}
         renderItem={({ item }) => (
-          <SwipeRow unread={item.unread} onToggleRead={() => toggleRead(item)} onDelete={() => deleteRow(item)}>
+          <SwipeRow
+            unread={item.unread}
+            onToggleRead={() => toggleRead(item)}
+            onDelete={() => deleteRow(item)}
+            stripeColor={accountMarker === "stripe" && unified && accounts.length > 1 ? labels[item.latest.accountId]?.color : undefined}
+          >
             <Row
               conversation={item}
               selected={isWide && messageKey(item.latest) === selectedKey}
@@ -530,6 +561,7 @@ export function MessageList({ onOpen, isWide }: { onOpen: (m: MessageHeader) => 
               selecting={selecting}
               onToggleSelect={toggleSelect}
               accountLabel={unified && accounts.length > 1 ? labels[item.latest.accountId] : undefined}
+              marker={accountMarker}
               onPress={onOpen}
             />
           </SwipeRow>

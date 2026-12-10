@@ -36,7 +36,7 @@ import { Pressable } from "@/components/ui/pressable";
 import { Text } from "@/components/ui/text";
 import { useApi } from "@/src/lib/connection";
 import { formatFullDate, formatListDate, formatSize } from "@/src/lib/format";
-import { useMail, useSenderColor } from "@/src/lib/mail";
+import { groupByConversation, useMail, useSenderColor } from "@/src/lib/mail";
 import { useFollowUps, waitingDays } from "@/src/lib/followUps";
 import { isPopout, openInNewWindow } from "@/src/lib/popout";
 import { useColors } from "@/src/lib/theme";
@@ -305,7 +305,7 @@ export function Reader({
   const notify = useNotify();
   const confirm = useConfirm();
   const colors = useColors();
-  const { updateMessage, removeMessage, folders, groupConversations, labels } = useMail();
+  const { updateMessage, removeMessage, folders, groupConversations, labels, list } = useMail();
   const [labelPicker, setLabelPicker] = useState(false);
   const [movePicker, setMovePicker] = useState(false);
   const [spamPicker, setSpamPicker] = useState(false);
@@ -322,11 +322,32 @@ export function Reader({
   const key = messageKey({ accountId, folder, uid });
   const role = folders[accountId]?.find((f) => f.path === folder)?.role;
 
+  // The list as it is now, for marking read on open (without re-running when it changes).
+  const listNow = useRef(list.messages);
+  listNow.current = list.messages;
+
   useEffect(() => {
     let cancelled = false;
     setMessage(null);
     setError(null);
     markedRead.current = false;
+    // Read the moment it's opened, from what the list knows: not once the whole
+    // message has loaded (slow for big mail), and with grouping on, the rest of
+    // its conversation in the list too. The server is told in the background.
+    const listed = listNow.current;
+    const header = listed.find((m) => messageKey(m) === key);
+    if (header) {
+      markedRead.current = true;
+      const members = groupConversations
+        ? (groupByConversation(listed, true).find((c) => c.members.some((m) => messageKey(m) === key))?.members ?? [header])
+        : [header];
+      for (const m of members) {
+        if (m.seen) continue;
+        const k = messageKey(m);
+        updateMessage(k, { seen: true });
+        api.setFlags(m.accountId, m.folder, m.uid, { seen: true }).catch(() => updateMessage(k, { seen: false }));
+      }
+    }
     api.message(accountId, folder, uid).then(
       (m) => {
         if (cancelled) return;
@@ -342,6 +363,8 @@ export function Reader({
     return () => {
       cancelled = true;
     };
+    // groupConversations is read once, when the message opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, accountId, folder, uid, key, updateMessage]);
 
   // The rest of the conversation. With grouping on, opening it marks the whole conversation as read.

@@ -5,6 +5,8 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { Text } from "@/components/ui/text";
 import { useColors } from "@/src/lib/theme";
 
+/** Width of the account stripe on the row's left edge. */
+export const STRIPE_WIDTH = 8;
 /** Width of the Delete button a left swipe uncovers. */
 const REVEAL = 88;
 /** How far a right swipe must go to toggle read. */
@@ -62,8 +64,11 @@ export function SwipeRow({
   unread,
   onToggleRead,
   onDelete,
+  stripeColor,
 }: {
   children: ReactNode;
+  /** An 8px stripe down the left edge (the account's color); it stays put while the row slides. */
+  stripeColor?: string;
   /** The row's state, to label the right swipe "Read" or "Unread". */
   unread: boolean;
   onToggleRead: () => void;
@@ -233,6 +238,9 @@ export function SwipeRow({
         {/* While Delete is showing, a tap on the row closes it instead of opening the message. */}
         {open ? <RNPressable style={StyleSheet.absoluteFill} onPress={() => responder.settle(0)} accessibilityLabel="Close" /> : null}
       </Animated.View>
+      {stripeColor ? (
+        <View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: STRIPE_WIDTH, backgroundColor: stripeColor }} />
+      ) : null}
     </View>
   );
 }
