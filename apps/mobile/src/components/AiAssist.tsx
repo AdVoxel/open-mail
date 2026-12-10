@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { TextInput, View } from "react-native";
 import { router } from "expo-router";
-import { Check, Languages, Send, Sparkles, SpellCheck, Undo2, X } from "lucide-react-native";
+import { Check, Languages, Send, Sparkles, Undo2, X } from "lucide-react-native";
 import type { AiAction, AiTextError } from "@mail-app/api-client";
 import { Button, ButtonText } from "@/components/ui/button";
 import { Pressable } from "@/components/ui/pressable";
@@ -47,37 +47,20 @@ export async function runAi(
 }
 
 /**
- * Compose's AI bar: improve, translate or correct what you wrote (the quoted
- * message is left alone). The change goes straight into the email, marked, for
- * you to keep or undo there.
+ * Compose's AI actions on what you wrote (the quoted message is left alone): the
+ * change goes straight into the email, marked, for you to keep or undo there.
  */
-export function AiAssist({
-  body,
-  disabled,
-  onChange,
-  onClose,
-}: {
-  body: Body;
-  /** A change is waiting to be kept or undone. */
-  disabled?: boolean;
-  onChange: (next: Body, review: AiReview) => void;
-  onClose: () => void;
-}) {
+export function useAiActions(body: Body, onChange: (next: Body, review: AiReview) => void) {
   const api = useApi();
   const notify = useNotify();
-  const colors = useColors();
-  const { ready, settings } = useAi();
   const [busy, setBusy] = useState<AiAction | null>(null);
-  const [language, setLanguage] = useState("English");
-  const [choosingLanguage, setChoosingLanguage] = useState(false);
 
-  const run = async (action: AiAction) => {
+  const run = async (action: AiAction, language?: string) => {
     if (!ownText(body).trim()) {
       notify("Write something first");
       return;
     }
     setBusy(action);
-    setChoosingLanguage(false);
     try {
       const done = await runAi(api, action, body, language);
       if (!done) notify(action === "fix" ? "No mistakes found" : "Nothing to change");
@@ -88,69 +71,72 @@ export function AiAssist({
       setBusy(null);
     }
   };
+  return { busy, run };
+}
 
-  if (!ready) {
-    return (
-      <View className="my-2 flex-row items-center gap-3 rounded-lg border border-border bg-muted/40 px-3 py-2">
-        <Sparkles size={16} color={colors.muted} />
-        <Text size="sm" className="min-w-0 flex-1">
-          {settings ? "Add an OpenAI or DeepSeek API key to use AI." : "Your server doesn't offer AI yet: update it first."}
-        </Text>
-        {settings ? (
-          <Button size="sm" variant="outline" className="rounded-lg" onPress={() => router.navigate("/settings")}>
-            <ButtonText>Settings</ButtonText>
-          </Button>
-        ) : null}
-        <IconButton icon={X} size={16} label="Close" onPress={onClose} />
-      </View>
-    );
-  }
-
-  const off = busy !== null || disabled;
+/** Shown instead of running an action when AI isn't set up. */
+export function AiSetupNotice({ onClose }: { onClose: () => void }) {
+  const colors = useColors();
+  const { settings } = useAi();
   return (
-    <View className="my-2 gap-2 rounded-lg border border-border bg-muted/40 p-3">
-      <View className="flex-row flex-wrap items-center gap-2">
-        <Button size="sm" variant="outline" className="rounded-lg" disabled={off} onPress={() => void run("improve")}>
-          <Sparkles size={14} color={colors.foreground} strokeWidth={1.75} />
-          <ButtonText>{busy === "improve" ? "Improving…" : "Improve"}</ButtonText>
+    <View className="my-2 flex-row items-center gap-3 rounded-lg border border-border bg-muted/40 px-3 py-2">
+      <Sparkles size={16} color={colors.muted} />
+      <Text size="sm" className="min-w-0 flex-1">
+        {settings ? "Add an OpenAI or DeepSeek API key to use AI." : "Your server doesn't offer AI yet: update it first."}
+      </Text>
+      {settings ? (
+        <Button size="sm" variant="outline" className="rounded-lg" onPress={() => router.navigate("/settings")}>
+          <ButtonText>Settings</ButtonText>
         </Button>
-        <Button size="sm" variant="outline" className="rounded-lg" disabled={off} onPress={() => setChoosingLanguage((o) => !o)}>
-          <Languages size={14} color={colors.foreground} strokeWidth={1.75} />
-          <ButtonText>{busy === "translate" ? "Translating…" : `Translate to ${language}`}</ButtonText>
-        </Button>
-        <Button size="sm" variant="outline" className="rounded-lg" disabled={off} onPress={() => void run("fix")}>
-          <SpellCheck size={14} color={colors.foreground} strokeWidth={1.75} />
-          <ButtonText>{busy === "fix" ? "Checking…" : "Fix errors"}</ButtonText>
-        </Button>
-        <View className="flex-1" />
-        <IconButton icon={X} size={16} label="Close AI" onPress={onClose} />
-      </View>
-
-      {choosingLanguage ? (
-        <View className="flex-row flex-wrap items-center gap-1.5">
-          {LANGUAGES.map((l) => (
-            <Pressable
-              key={l}
-              onPress={() => setLanguage(l)}
-              className={`rounded-full border px-2.5 py-1 ${l === language ? "border-primary bg-primary" : "border-border data-[hover=true]:bg-accent"}`}
-            >
-              <Text size="xs" className={l === language ? "text-primary-foreground" : "text-foreground"}>
-                {l}
-              </Text>
-            </Pressable>
-          ))}
-          <TextInput
-            value={LANGUAGES.includes(language) ? "" : language}
-            onChangeText={(v) => setLanguage(v || "English")}
-            placeholder="Other language…"
-            placeholderTextColor={colors.muted}
-            className="h-8 w-36 rounded-full border border-border px-3 text-xs text-foreground font-sans web:outline-none"
-          />
-          <Button size="sm" className="rounded-lg" disabled={off} onPress={() => void run("translate")}>
-            <ButtonText>Translate</ButtonText>
-          </Button>
-        </View>
       ) : null}
+      <IconButton icon={X} size={16} label="Close" onPress={onClose} />
+    </View>
+  );
+}
+
+/** The Translate button's bar: pick the language, then translate. */
+export function AiTranslateBar({
+  busy,
+  disabled,
+  onTranslate,
+  onClose,
+}: {
+  busy: boolean;
+  disabled?: boolean;
+  onTranslate: (language: string) => void;
+  onClose: () => void;
+}) {
+  const colors = useColors();
+  const [language, setLanguage] = useState("English");
+  return (
+    <View className="my-2 flex-row flex-wrap items-center gap-1.5 rounded-lg border border-border bg-muted/40 p-3">
+      <Languages size={16} color={colors.muted} />
+      <Text size="sm" className="mr-1">
+        Translate to
+      </Text>
+      {LANGUAGES.map((l) => (
+        <Pressable
+          key={l}
+          onPress={() => setLanguage(l)}
+          className={`rounded-full border px-2.5 py-1 ${l === language ? "border-primary bg-primary" : "border-border data-[hover=true]:bg-accent"}`}
+        >
+          <Text size="xs" className={l === language ? "text-primary-foreground" : "text-foreground"}>
+            {l}
+          </Text>
+        </Pressable>
+      ))}
+      <TextInput
+        value={LANGUAGES.includes(language) ? "" : language}
+        onChangeText={(v) => setLanguage(v || "English")}
+        placeholder="Other language…"
+        placeholderTextColor={colors.muted}
+        className="h-8 w-36 rounded-full border border-border px-3 text-xs text-foreground font-sans web:outline-none"
+      />
+      <Button size="sm" className="rounded-lg" disabled={busy || disabled} onPress={() => onTranslate(language)}>
+        <ButtonText>{busy ? "Translating…" : "Translate"}</ButtonText>
+      </Button>
+      <View className="flex-1" />
+      <IconButton icon={X} size={16} label="Close" onPress={onClose} />
     </View>
   );
 }

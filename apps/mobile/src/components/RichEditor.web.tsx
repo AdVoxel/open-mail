@@ -81,7 +81,7 @@ const FORMATS: Format[] = ["bold", "italic", "underline", "strikeThrough", "inse
  * Uncontrolled: `initialHtml` is read once (remount with a new `key` to load
  * another draft); changes come back through `onChange`.
  */
-export function RichEditor({ initialHtml, onChange, placeholder, autoFocus, signature }: RichEditorProps) {
+export function RichEditor({ initialHtml, onChange, placeholder, autoFocus, signature, toolbarEnd }: RichEditorProps) {
   const colors = useColors();
   const ref = useRef<HTMLDivElement>(null);
   const savedRange = useRef<Range | null>(null);
@@ -294,6 +294,12 @@ export function RichEditor({ initialHtml, onChange, placeholder, autoFocus, sign
             exec("removeFormat");
             exec("unlink");
           })}
+          {toolbarEnd ? (
+            <>
+              <View className="mx-1 h-5 w-px bg-border" />
+              {toolbarEnd}
+            </>
+          ) : null}
           {linkOpen ? (
             <View className="ml-2 min-w-[240px] flex-1 flex-row items-center gap-1">
               <TextInput

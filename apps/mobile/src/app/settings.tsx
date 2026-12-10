@@ -774,7 +774,7 @@ function NotificationsSection() {
       />
       <ToggleRow
         label="Waiting for my reply"
-        hint={`An hourglass in the list and a notice in the app when a conversation's last message is from someone else, sent to you (not only in Cc), and you haven't replied for ${FOLLOW_UP_DAYS} days. "Ignore" silences it until someone writes again.`}
+        hint={`A yellow "Follow-up" button on the email in the list when a conversation's last message is from someone else, sent to you (not only in Cc), and you haven't replied for ${FOLLOW_UP_DAYS} days. "Ignore" silences it until someone writes again.`}
         value={followUps.enabled}
         onChange={followUps.setEnabled}
       />

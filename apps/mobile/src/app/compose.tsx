@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { CalendarClock, Minus, Paperclip, Send, Sparkles, Trash2, TriangleAlert, X } from "lucide-react-native";
+import { CalendarClock, Languages, Minus, Paperclip, Send, Sparkles, SpellCheck, Trash2, TriangleAlert, X } from "lucide-react-native";
 import {
   draftToHtml,
   formatAddress,
@@ -12,13 +12,14 @@ import {
   stripQuote,
   type Address,
   type OutgoingMail,
+  type AiAction,
 } from "@mail-app/api-client";
 import { Button, ButtonText } from "@/components/ui/button";
 import { Pressable } from "@/components/ui/pressable";
 import { Switch } from "@/components/ui/switch";
 import { Text } from "@/components/ui/text";
 import { ColorDot, Header, IconButton, Loading, Segmented, useConfirm, useNotify, type NotifyOptions } from "@/src/components/kit";
-import { AiAssist, AiReviewBar, runAi, type AiReview } from "@/src/components/AiAssist";
+import { AiReviewBar, AiSetupNotice, AiTranslateBar, runAi, useAiActions, type AiReview } from "@/src/components/AiAssist";
 import { RecipientInput } from "@/src/components/RecipientInput";
 import { RichEditor } from "@/src/components/RichEditor";
 import { SignaturePreview } from "@/src/components/SignaturePreview";
@@ -356,7 +357,8 @@ export default function ComposeScreen() {
 
   // AI: improve, translate or correct the text (shown when the server offers it).
   const ai = useAi();
-  const [aiOpen, setAiOpen] = useState(false);
+  /** The bar under the toolbar: the Translate button's languages, or how to set AI up. */
+  const [aiPanel, setAiPanel] = useState<"translate" | "setup" | null>(null);
   /** An AI change in the email (highlighted), to keep or undo. */
   const [review, setReview] = useState<AiReview | null>(null);
   /** What Send was doing when its check for mistakes stopped it. */
@@ -373,6 +375,22 @@ export default function ComposeScreen() {
     replaceBody(next);
     setReview(change);
   };
+  const aiActions = useAiActions({ html, text }, showAiChange);
+  const aiPress = (action: AiAction) => {
+    if (!ai.ready) return setAiPanel("setup");
+    if (action === "translate") return setAiPanel((p) => (p === "translate" ? null : "translate"));
+    setAiPanel(null);
+    void aiActions.run(action);
+  };
+  const aiOff = loading || Boolean(review) || aiActions.busy !== null;
+  // Improve, Translate, Fix errors: in the formatting toolbar on web/desktop, in the header on phones (no toolbar there).
+  const aiButtons = (
+    <>
+      <IconButton icon={Sparkles} size={16} label={aiActions.busy === "improve" ? "Improving…" : "Improve the text (AI)"} active={aiActions.busy === "improve"} onPress={() => aiPress("improve")} disabled={aiOff} />
+      <IconButton icon={Languages} size={16} label="Translate (AI)" active={aiPanel === "translate" || aiActions.busy === "translate"} onPress={() => aiPress("translate")} disabled={aiOff} />
+      <IconButton icon={SpellCheck} size={16} label={aiActions.busy === "fix" ? "Checking…" : "Fix errors (AI)"} active={aiActions.busy === "fix"} onPress={() => aiPress("fix")} disabled={aiOff} />
+    </>
+  );
   /** Keeps the AI change: the highlights go, the words stay. */
   const keepAiChange = (): Body => {
     const kept = { html: unmark(html), text };
@@ -626,7 +644,7 @@ export default function ComposeScreen() {
         }
         right={
           <>
-            {ai.settings ? <IconButton icon={Sparkles} label="AI: improve, translate, fix" active={aiOpen} onPress={() => setAiOpen((o) => !o)} disabled={loading} /> : null}
+            {ai.settings && Platform.OS !== "web" ? aiButtons : null}
             <IconButton icon={Trash2} label="Discard" onPress={() => void discard()} disabled={busy} />
             <IconButton icon={Paperclip} label="Attach files" onPress={() => void attach()} disabled={busy || loading} />
             <IconButton icon={CalendarClock} label={mode === "edit" ? "Reschedule" : "Schedule send"} onPress={() => setPickerOpen(true)} disabled={busy || loading} />
@@ -754,7 +772,15 @@ export default function ComposeScreen() {
             </View>
           ) : null}
 
-          {aiOpen ? <AiAssist body={{ html, text }} disabled={Boolean(review)} onChange={showAiChange} onClose={() => setAiOpen(false)} /> : null}
+          {aiPanel === "setup" ? <AiSetupNotice onClose={() => setAiPanel(null)} /> : null}
+          {aiPanel === "translate" ? (
+            <AiTranslateBar
+              busy={aiActions.busy === "translate"}
+              disabled={aiOff}
+              onTranslate={(language) => void aiActions.run("translate", language).then(() => setAiPanel(null))}
+              onClose={() => setAiPanel(null)}
+            />
+          ) : null}
           {review ? (
             <AiReviewBar review={review} busy={busy} onKeep={() => void keepAiChange()} onUndo={() => void undoAiChange()} onSend={finishSend} />
           ) : null}
@@ -772,6 +798,7 @@ export default function ComposeScreen() {
             autoFocus={mode === "reply" || mode === "replyAll"}
             placeholder="Write your message…"
             signature={withSignature && signature ? { html: signature, position: signaturePosition } : null}
+            toolbarEnd={ai.settings ? aiButtons : null}
           />
 
           {signature ? (

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useState } from "react";
 import { TextInput } from "react-native";
 import { useColors } from "@/src/lib/theme";
@@ -16,6 +17,8 @@ export interface RichEditorProps {
    * never part of `onChange`; the server adds the real one when sending).
    */
   signature?: { html: string; position: "before-quote" | "end" } | null;
+  /** Web/desktop: extra buttons at the end of the formatting toolbar (e.g. AI). */
+  toolbarEnd?: ReactNode;
 }
 
 /** Phones: a plain text box for now (formatting is web/desktop only, see RichEditor.web.tsx). */

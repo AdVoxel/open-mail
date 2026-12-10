@@ -41,6 +41,9 @@ import { SwipeRow, useJustSwiped } from "./SwipeRow";
 import { Tooltip } from "./Tooltip";
 import { useFollowUps, waitingDays } from "@/src/lib/followUps";
 
+/** The yellow of the "Follow-up" button on rows waiting for your reply. */
+const FOLLOW_UP_COLOR = "#eab308";
+
 const Row = memo(function Row({
   conversation,
   selected,
@@ -76,7 +79,7 @@ const Row = memo(function Row({
   const justSwiped = useJustSwiped();
   const { latest: message, count, unread, flagged, answered, hasAttachments } = conversation;
   // Waiting for your reply (last word not yours, sent to you, 3+ days).
-  const { waitingFor } = useFollowUps();
+  const { waitingFor, ignore } = useFollowUps();
   const waiting = answered ? undefined : conversation.members.map(waitingFor).find(Boolean);
   const labels = allLabels.filter((l) => conversation.labels.includes(l.id));
   const showBox = selecting || checked || rowHovered || boxHovered;
@@ -152,11 +155,6 @@ const Row = memo(function Row({
               </View>
             </OpensPopover>
           ) : null}
-          {waiting ? (
-            <Tooltip label={`Waiting for your reply · ${waitingDays(waiting)} days`}>
-              <Hourglass size={13} color="#d97706" />
-            </Tooltip>
-          ) : null}
           {answered ? (
             <Tooltip label="You replied to this message">
               <CheckCheck size={14} color={colors.accent} />
@@ -176,12 +174,53 @@ const Row = memo(function Row({
             ))}
           </View>
         ) : null}
-        {accountLabel ? (
+        {accountLabel || waiting ? (
           <View className="flex-row items-center gap-1.5">
-            <ColorDot color={accountLabel.color} />
-            <Text size="xs" numberOfLines={1} className="text-muted-foreground/80">
-              {accountLabel.label}
-            </Text>
+            {accountLabel ? (
+              <>
+                <ColorDot color={accountLabel.color} />
+                <Text size="xs" numberOfLines={1} className="shrink text-muted-foreground/80">
+                  {accountLabel.label}
+                </Text>
+              </>
+            ) : null}
+            <View className="flex-1" />
+            {waiting ? (
+              <>
+                <Tooltip label="No more follow-up for this conversation until someone writes in it again">
+                  <Pressable
+                    onPress={() => void ignore(waiting)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Ignore follow-up"
+                    style={{ borderColor: colors.muted }}
+                    className="rounded-md border px-2 py-0.5 data-[hover=true]:bg-accent"
+                  >
+                    <Text size="xs" className="text-muted-foreground">
+                      Ignore
+                    </Text>
+                  </Pressable>
+                </Tooltip>
+                <Tooltip label={`Waiting for your reply · ${waitingDays(waiting)} ${waitingDays(waiting) === 1 ? "day" : "days"}`}>
+                  <Pressable
+                    onPress={() =>
+                      router.push({
+                        pathname: "/compose",
+                        params: { mode: "reply", accountId: waiting.accountId, folder: waiting.folder, uid: String(waiting.uid) },
+                      })
+                    }
+                    accessibilityRole="button"
+                    accessibilityLabel="Follow up: reply"
+                    style={{ borderColor: FOLLOW_UP_COLOR, backgroundColor: "rgba(234, 179, 8, 0.12)" }}
+                    className="flex-row items-center gap-1 rounded-md border px-2 py-0.5 data-[hover=true]:opacity-80"
+                  >
+                    <Hourglass size={11} color={FOLLOW_UP_COLOR} />
+                    <Text size="xs" className="font-medium" style={{ color: FOLLOW_UP_COLOR }}>
+                      Follow-up
+                    </Text>
+                  </Pressable>
+                </Tooltip>
+              </>
+            ) : null}
           </View>
         ) : null}
       </View>
