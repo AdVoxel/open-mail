@@ -81,7 +81,8 @@ function Sidebar() {
   if (collapsed) return <SidebarRail onExpand={() => setCollapsed(false)} />;
 
   return (
-    <View style={{ width: 248, backgroundColor: colors.surface }} className="border-r border-border">
+    // Above the panes beside it, so the tooltips of its buttons aren't painted over.
+    <View style={{ width: 248, backgroundColor: colors.surface, zIndex: 30 }} className="border-r border-border">
       {/* Built like ScreenHeader (a 56px row, the border below it) so the two lines meet. */}
       <View className="border-b border-border">
         <View className="h-14 flex-row items-center gap-2.5 pl-5 pr-2">
@@ -105,7 +106,8 @@ function SidebarRail({ onExpand }: { onExpand: () => void }) {
   const pathname = usePathname();
   const go = (path: "/" | "/scheduled" | "/settings" | "/calendar" | "/contacts") => router.navigate(path);
   return (
-    <View style={{ width: 56, backgroundColor: colors.surface }} className="items-center border-r border-border">
+    // Above the panes beside it: the tooltips hang over the message list.
+    <View style={{ width: 56, backgroundColor: colors.surface, zIndex: 30 }} className="items-center border-r border-border">
       <View className="w-full border-b border-border">
         <View className="h-14 items-center justify-center">
           <IconButton icon={PanelLeftOpen} size={16} label="Expand sidebar" onPress={onExpand} />

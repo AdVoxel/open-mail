@@ -6,7 +6,7 @@ import { Text } from "@/components/ui/text";
 import { useColors } from "@/src/lib/theme";
 
 /** Width of the account stripe on the row's left edge. */
-export const STRIPE_WIDTH = 8;
+export const STRIPE_WIDTH = 5;
 /** Width of the Delete button a left swipe uncovers. */
 const REVEAL = 88;
 /** How far a right swipe must go to toggle read. */
@@ -67,7 +67,7 @@ export function SwipeRow({
   stripeColor,
 }: {
   children: ReactNode;
-  /** An 8px stripe down the left edge (the account's color); it stays put while the row slides. */
+  /** A 5px stripe down the left edge (the account's color); it stays put while the row slides. */
   stripeColor?: string;
   /** The row's state, to label the right swipe "Read" or "Unread". */
   unread: boolean;

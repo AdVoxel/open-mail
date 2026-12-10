@@ -769,6 +769,7 @@ export class MailService {
       inReplyTo: mail.inReplyTo,
       references: mail.references,
       messageId: mail.messageId,
+      headers: mail.readReceipt ? { "Disposition-Notification-To": account.address } : undefined,
       attachments: mail.attachments?.map((a) => ({
         filename: a.filename,
         contentType: a.contentType,

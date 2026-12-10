@@ -89,6 +89,8 @@ export default function ComposeScreen() {
   /** This message gets the open-tracking pixel (default from Settings). */
   const [track, setTrack] = useState<boolean | null>(null);
   const tracking = track ?? trackByDefault;
+  /** Ask the recipient's mail app for a read receipt. */
+  const [readReceipt, setReadReceipt] = useState(false);
   const { connection } = useConnection();
   // Recipients must reach the pixel: a server on this computer can't be.
   const serverIsLocal = /^https?:\/\/(localhost|127\.|0\.0\.0\.0|\[::1\])/i.test(connection?.url ?? "");
@@ -280,6 +282,7 @@ export default function ComposeScreen() {
     signature: withSignature && Boolean(signature),
     signaturePosition,
     track: tracking,
+    readReceipt: readReceipt || undefined,
     ...threading,
     attachments: attachments.length ? attachments.map(({ filename, contentType, content }) => ({ filename, contentType, content })) : undefined,
   });
@@ -838,6 +841,20 @@ export default function ComposeScreen() {
                 {serverIsLocal
                   ? "Your server runs on this computer, so recipients can't load the tracking image: opens are only recorded once it's online (e.g. apimail.advoxel.com)."
                   : "Adds a tiny image. Approximate: Apple Mail loads images by itself, and many apps block them."}
+              </Text>
+            ) : null}
+          </View>
+
+          <View className="gap-1 border-t border-border/70 py-3">
+            <View className="flex-row items-center gap-3">
+              <Text size="sm" className="flex-1 font-medium">
+                Ask for a read receipt
+              </Text>
+              <Switch size="sm" value={readReceipt} onValueChange={setReadReceipt} />
+            </View>
+            {readReceipt ? (
+              <Text size="xs" className="text-muted-foreground">
+                The recipient's mail app asks them whether to send it (Outlook, Apple Mail, Thunderbird); it comes back as an email. Gmail never sends one.
               </Text>
             ) : null}
           </View>

@@ -11,7 +11,8 @@ import { useMail } from "@/src/lib/mail";
 import { useColors } from "@/src/lib/theme";
 import { ColorDot, Loading } from "./kit";
 
-const inputClass = "h-11 rounded-lg border border-border bg-background px-3 text-[15px] text-foreground font-sans web:outline-none";
+/** No outline: a faded background, the text in the middle. */
+const inputClass = "h-11 rounded-lg bg-muted/70 px-3 text-center text-[15px] text-foreground font-sans web:outline-none";
 
 /** Covers the whole app while it's locked. */
 export function LockScreen() {

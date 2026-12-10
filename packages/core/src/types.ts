@@ -328,6 +328,12 @@ export interface OutgoingMail {
   signaturePosition?: "before-quote" | "end";
   /** Add an open-tracking pixel (see TrackingStore). */
   track?: boolean;
+  /**
+   * Ask for a read receipt: the standard Disposition-Notification-To header
+   * (RFC 8098), to the sending account. The recipient's mail app decides:
+   * Outlook, Apple Mail and Thunderbird ask the reader; Gmail ignores it.
+   */
+  readReceipt?: boolean;
   /** Set by the server for tracked mail, to match the sent copy with its opens. */
   messageId?: string;
 }

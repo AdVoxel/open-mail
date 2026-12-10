@@ -1,5 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { Reader } from "@/src/components/Reader";
+import { ReaderPane } from "@/src/components/ReaderPane";
 import { isPopout } from "@/src/lib/popout";
 
 function back() {
@@ -12,6 +13,7 @@ function back() {
 export default function MessageScreen() {
   const { accountId, folder, uid } = useLocalSearchParams<{ accountId: string; folder: string; uid: string }>();
   return (
+    <ReaderPane>
     <Reader
       accountId={accountId}
       folder={folder || "INBOX"}
@@ -20,5 +22,6 @@ export default function MessageScreen() {
       onBack={isPopout ? undefined : back}
       onClosed={back}
     />
+    </ReaderPane>
   );
 }

@@ -6,6 +6,7 @@ import { messageKey, type MessageHeader } from "@mail-app/api-client";
 import { EmptyState } from "@/src/components/kit";
 import { MessageList } from "@/src/components/MessageList";
 import { Reader } from "@/src/components/Reader";
+import { ReaderPane } from "@/src/components/ReaderPane";
 import { useIsWide } from "@/src/lib/format";
 import { useMail } from "@/src/lib/mail";
 import { loadJson, saveJson } from "@/src/lib/storage";
@@ -112,6 +113,7 @@ export default function InboxScreen() {
       </View>
       <Divider split={split} />
       <View className="flex-1" pointerEvents={split.dragging ? "none" : "auto"}>
+        <ReaderPane>
         {selected ? (
           <Reader
             key={selectedKey}
@@ -123,6 +125,7 @@ export default function InboxScreen() {
         ) : (
           <EmptyState icon={MailOpen} title="No message selected" message="Pick a message from the list to read it." />
         )}
+        </ReaderPane>
       </View>
     </View>
   );

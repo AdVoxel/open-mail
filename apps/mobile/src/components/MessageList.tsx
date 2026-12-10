@@ -100,7 +100,7 @@ const Row = memo(function Row({
       onHoverIn={() => setRowHovered(true)}
       onHoverOut={() => setRowHovered(false)}
       style={tinted ? { backgroundColor: rowHovered ? colors.unreadHover : colors.unread } : undefined}
-      className={`flex-row gap-3 border-b border-border/60 py-3 pr-4 ${accountLabel && marker === "stripe" ? "pl-5" : "pl-3"} ${
+      className={`flex-row gap-3 border-b border-border/60 py-3 pr-4 ${accountLabel && marker === "stripe" ? "pl-[17px]" : "pl-3"} ${
         selected || checked ? "bg-accent" : tinted ? "" : "data-[hover=true]:bg-accent/50"
       }`}
     >

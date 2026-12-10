@@ -3,7 +3,7 @@ import { loadJson, saveJson } from "./storage";
 
 /**
  * How a message's account shows in the list (unified views with several accounts):
- * - "stripe": an 8px stripe of the account's color down the row's left edge
+ * - "stripe": a 5px stripe of the account's color down the row's left edge
  * - "dotLabel": a dot and the account's name under the subject
  * - "dot": just the dot, before the subject
  */

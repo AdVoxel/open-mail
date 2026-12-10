@@ -473,22 +473,32 @@ export function Reader({
   const header = (
     <Header
       safeTop={Boolean(onBack)}
-      left={onBack ? <IconButton icon={ArrowLeft} label="Back" onPress={onBack} /> : undefined}
+      left={
+        onBack || message ? (
+          <View className="flex-row items-center gap-0.5">
+            {onBack ? <IconButton icon={ArrowLeft} label="Back" onPress={onBack} /> : null}
+            {message && Platform.OS === "web" && !isPopout ? (
+              <IconButton icon={SquareArrowOutUpRight} label="Open in new window" onPress={() => openInNewWindow({ accountId, folder, uid })} />
+            ) : null}
+            {message ? (
+              <>
+                <IconButton
+                  icon={Star}
+                  label={message.flagged ? "Unstar" : "Star"}
+                  color={message.flagged ? colors.star : undefined}
+                  onPress={toggleFlag}
+                  disabled={busy}
+                />
+                <IconButton icon={Tag} label="Labels" active={labelPicker} onPress={() => setLabelPicker((o) => !o)} />
+                <IconButton icon={message.seen ? Mail : MailOpen} label="Mark as unread" onPress={markUnread} disabled={busy} />
+              </>
+            ) : null}
+          </View>
+        ) : undefined
+      }
       right={
         message ? (
           <>
-            {Platform.OS === "web" && !isPopout ? (
-              <IconButton icon={SquareArrowOutUpRight} label="Open in new window" onPress={() => openInNewWindow({ accountId, folder, uid })} />
-            ) : null}
-            <IconButton
-              icon={Star}
-              label={message.flagged ? "Unstar" : "Star"}
-              color={message.flagged ? colors.star : undefined}
-              onPress={toggleFlag}
-              disabled={busy}
-            />
-            <IconButton icon={Tag} label="Labels" active={labelPicker} onPress={() => setLabelPicker((o) => !o)} />
-            <IconButton icon={message.seen ? Mail : MailOpen} label="Mark as unread" onPress={markUnread} disabled={busy} />
             {role === "inbox" ? (
               <IconButton icon={Archive} label="Archive" onPress={() => move("archive", "Archived")} disabled={busy} />
             ) : role === "junk" || role === "trash" || role === "archive" || role === "all" ? (

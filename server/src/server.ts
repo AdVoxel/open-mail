@@ -123,6 +123,7 @@ const MailSchema = z.object({
   signature: z.boolean().optional(),
   signaturePosition: z.enum(["before-quote", "end"]).optional(),
   track: z.boolean().optional(),
+  readReceipt: z.boolean().optional(),
   inReplyTo: z.string().optional(),
   references: z.array(z.string()).optional(),
   attachments: z

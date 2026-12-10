@@ -1,12 +1,19 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Platform, useColorScheme } from "react-native";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Platform, View, useColorScheme } from "react-native";
 import { vars } from "nativewind";
 import type { ModeType } from "@/components/ui/gluestack-ui-provider";
+import { colors as THEME_VARS } from "@/components/ui/gluestack-ui-provider/config";
 import { loadJson, saveJson } from "./storage";
 
 const STORAGE_KEY = "mail.theme";
 const ACCENT_KEY = "mail.accent";
 const SURFACES_KEY = "mail.surfaces";
+const READER_SCHEME_KEY = "mail.readerScheme";
+
+/** The reading pane in white or black whatever the theme; null = as the theme. */
+export type ReaderScheme = "light" | "dark" | null;
+/** The reading pane's background when its own scheme is chosen. */
+const FORCED_BACKGROUND = { light: "#ffffff", dark: "#000000" } as const;
 
 /** The two areas whose background can be chosen: the main panel, and the sidebar/drawers. */
 export type SurfaceArea = "panel" | "drawer";
@@ -79,6 +86,8 @@ interface ThemeState {
   surfaces: Surfaces;
   /** Sets (or with null, resets) an area's background for the theme in use. */
   setSurface: (area: SurfaceArea, color: string | null) => void;
+  readerScheme: ReaderScheme;
+  setReaderScheme: (scheme: ReaderScheme) => void;
 }
 
 const Context = createContext<ThemeState | null>(null);
@@ -87,12 +96,14 @@ export function ThemeModeProvider({ children }: { children: (mode: ModeType) => 
   const [mode, setModeState] = useState<ModeType>("system");
   const [accentId, setAccentId] = useState<AccentId>("blue");
   const [surfaces, setSurfaces] = useState<Surfaces>({ light: {}, dark: {} });
+  const [readerScheme, setReaderSchemeState] = useState<ReaderScheme>(null);
   const system = useColorScheme();
   const dark = mode === "dark" || (mode === "system" && system === "dark");
 
   useEffect(() => {
     void loadJson<ModeType>(STORAGE_KEY).then((saved) => saved && setModeState(saved));
     void loadJson<string>(ACCENT_KEY).then((saved) => saved && setAccentId(accentOf(saved).id));
+    void loadJson<ReaderScheme>(READER_SCHEME_KEY).then((saved) => (saved === "light" || saved === "dark") && setReaderSchemeState(saved));
     void loadJson<Surfaces>(SURFACES_KEY).then((saved) => saved && setSurfaces({ light: saved.light ?? {}, dark: saved.dark ?? {} }));
   }, []);
 
@@ -119,8 +130,13 @@ export function ThemeModeProvider({ children }: { children: (mode: ModeType) => 
           return next;
         });
       },
+      readerScheme,
+      setReaderScheme: (scheme: ReaderScheme) => {
+        setReaderSchemeState(scheme);
+        void saveJson(READER_SCHEME_KEY, scheme);
+      },
     }),
-    [mode, accentId, surfaces, dark],
+    [mode, accentId, surfaces, dark, readerScheme],
   );
   return <Context.Provider value={value}>{children(mode)}</Context.Provider>;
 }
@@ -131,19 +147,23 @@ export function useThemeMode() {
   return value;
 }
 
+/** Inside the reading pane with its own scheme: "light" or "dark"; elsewhere null. */
+const ForcedScheme = createContext<"light" | "dark" | null>(null);
+
 /** Raw colors for things that can't take a className (icons, navigation, spinners). */
 export function useColors() {
   const system = useColorScheme();
   const theme = useContext(Context);
+  const forced = useContext(ForcedScheme);
   const mode = theme?.mode ?? "system";
   const accent = theme?.accent ?? ACCENTS[0];
-  const dark = mode === "dark" || (mode === "system" && system === "dark");
-  const chosen = theme?.surfaces[dark ? "dark" : "light"] ?? {};
+  const dark = forced ? forced === "dark" : mode === "dark" || (mode === "system" && system === "dark");
+  const chosen = forced ? {} : (theme?.surfaces[dark ? "dark" : "light"] ?? {});
   const defaults = DEFAULTS[dark ? "dark" : "light"];
   return {
     dark,
-    /** The main panel's background (chosen in Settings, or the default). */
-    background: chosen.panel ?? defaults.panel,
+    /** The main panel's background (chosen in Settings, or the default; white or black in a forced reading pane). */
+    background: forced ? FORCED_BACKGROUND[forced] : (chosen.panel ?? defaults.panel),
     /** The sidebar's and drawers' background. */
     surface: chosen.drawer ?? defaults.drawer,
     foreground: dark ? "#fafafa" : "#0a0a0a",
@@ -174,4 +194,40 @@ export function useSurfaceVars() {
     else root.removeProperty("--background");
   }, [custom]);
   return useMemo(() => (Platform.OS !== "web" && custom ? vars({ "--background": rgbTriple(background) }) : undefined), [custom, background]);
+}
+
+/**
+ * The reading pane: in white or black when chosen (the toggle at its bottom
+ * right), whatever the app's theme; otherwise as the theme. Its children see
+ * the chosen scheme's colors, both in classNames (the theme's CSS variables,
+ * set on this view) and in useColors().
+ */
+export function ReaderSchemeView({ children }: { children: ReactNode }) {
+  const scheme = useContext(Context)?.readerScheme ?? null;
+  const ref = useRef<unknown>(null);
+  const themeVars = useMemo(() => {
+    if (!scheme) return null;
+    const { "--font-sans": _font, ...palette } = THEME_VARS[scheme];
+    return { ...palette, "--background": rgbTriple(FORCED_BACKGROUND[scheme]) } as Record<string, string>;
+  }, [scheme]);
+
+  // Web: straight on the element (the theme's variables live in CSS, not in styles).
+  useLayoutEffect(() => {
+    if (Platform.OS !== "web") return;
+    const node = ref.current as unknown as HTMLElement | null;
+    if (!node?.style) return;
+    for (const name of Object.keys(THEME_VARS.light)) node.style.removeProperty(name);
+    node.style.colorScheme = scheme ?? "";
+    if (themeVars) for (const [name, value] of Object.entries(themeVars)) node.style.setProperty(name, value);
+  }, [scheme, themeVars]);
+
+  const nativeStyle = Platform.OS !== "web" && themeVars ? vars(themeVars) : undefined;
+  // The same view whether a scheme is chosen or not: changing it doesn't reload the message.
+  return (
+    <ForcedScheme.Provider value={scheme}>
+      <View ref={ref as never} className="flex-1 bg-background" style={nativeStyle}>
+        {children}
+      </View>
+    </ForcedScheme.Provider>
+  );
 }
