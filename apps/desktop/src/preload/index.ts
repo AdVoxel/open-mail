@@ -32,3 +32,10 @@ contextBridge.exposeInMainWorld("mailDesktopWindow", {
     return () => ipcRenderer.removeListener("mail:window-hidden", listener);
   },
 });
+
+contextBridge.exposeInMainWorld("mailDesktopBiometric", {
+  /** What can unlock the app here: Windows Hello, Touch ID, or nothing (null). */
+  kind: (): Promise<"windows-hello" | "touch-id" | null> => ipcRenderer.invoke("mail:biometric-kind"),
+  /** Shows the system prompt: "Verified", "Canceled", … or "Error …". */
+  verify: (): Promise<string> => ipcRenderer.invoke("mail:biometric-verify"),
+});

@@ -486,6 +486,29 @@ function ScreenLockSection() {
         value={lock.lockOnHide}
         onChange={lock.setLockOnHide}
       />
+      {lock.biometric ? (
+        <ToggleRow
+          label={`Unlock with ${lock.biometric.name}`}
+          hint={
+            lock.biometric.kind === "touch-id"
+              ? "Your fingerprint, on this Mac. The password still works."
+              : "Your face with the camera, your fingerprint or your Windows PIN, on this computer. The password still works."
+          }
+          value={lock.biometricEnabled}
+          onChange={(on) => {
+            if (!on) return lock.setBiometricEnabled(false);
+            const name = lock.biometric?.name ?? "";
+            // Turned on only after a first yes, so it's known to work here.
+            lock.verifyBiometric().then(
+              () => {
+                lock.setBiometricEnabled(true);
+                notify(`${name} on`);
+              },
+              (e: Error) => notify(`Couldn't turn on ${name}`, e.message, "error"),
+            );
+          }}
+        />
+      ) : null}
       {mode === "idle" ? (
         <View className="flex-row gap-2">
           <Button size="sm" variant="outline" className="rounded-lg" onPress={() => setMode("change")}>

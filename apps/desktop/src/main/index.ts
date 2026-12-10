@@ -1,10 +1,11 @@
 // Desktop shell: a native window around the shared Expo/gluestack UI.
 // The UI talks to the mail server over HTTP; no mail code runs here.
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, net, Notification, protocol, shell, Tray } from "electron";
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, net, Notification, protocol, shell, systemPreferences, Tray } from "electron";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { pathToFileURL } from "node:url";
+import { helloAvailable, helloVerify } from "./windowsHello.js";
 
 // Dev: the Expo web dev server (npm run web). Packaged: the exported build in out/web.
 const devUrl = process.env.MAIL_UI_URL ?? (app.isPackaged ? undefined : "http://localhost:8081");
@@ -144,6 +145,47 @@ function registerUnreadIpc(): void {
   });
 }
 
+/**
+ * Unlocking the screen lock with what the computer offers: Windows Hello (face
+ * with the camera, fingerprint, Windows PIN) or Touch ID on a Mac. The screen
+ * lock only hides mail on screen, so a yes here can simply end it on this device.
+ */
+type BiometricKind = "windows-hello" | "touch-id";
+
+async function biometricKind(): Promise<BiometricKind | null> {
+  if (process.platform === "win32") return (await helloAvailable()) ? "windows-hello" : null;
+  if (process.platform === "darwin") return systemPreferences.canPromptTouchID() ? "touch-id" : null;
+  return null;
+}
+
+let touchIdPending: Promise<string> | null = null;
+
+/** Touch ID: "Verified", "Canceled" or "Error …", like Windows Hello's answers. */
+function touchIdVerify(): Promise<string> {
+  // macOS shows: "Mail is trying to unlock your mail."
+  touchIdPending ??= systemPreferences
+    .promptTouchID("unlock your mail")
+    .then(
+      () => "Verified",
+      // "Canceled by user", or the prompt's password button (the app's own password is the fallback).
+      (e: Error) =>
+        /cancel|fallback/i.test(e.message) ? "Canceled" : /lock(ed)? ?out|too many/i.test(e.message) ? "RetriesExhausted" : `Error ${e.message}`,
+    )
+    .finally(() => (touchIdPending = null));
+  return touchIdPending;
+}
+
+function registerBiometricIpc(): void {
+  ipcMain.handle("mail:biometric-kind", () => biometricKind().catch(() => null));
+  ipcMain.handle("mail:biometric-verify", (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win) return "Error no window";
+    if (process.platform === "darwin") return touchIdVerify();
+    if (process.platform === "win32") return helloVerify(win, "Unlock Mail");
+    return "DeviceNotPresent";
+  });
+}
+
 async function waitFor(url: string): Promise<void> {
   for (let i = 0; i < 120; i++) {
     try {
@@ -226,6 +268,7 @@ app.whenReady().then(() => {
   setAppMenu();
   registerNotificationIpc();
   registerUnreadIpc();
+  registerBiometricIpc();
   createTray();
   if (!devUrl) serveExportedUi();
   void createWindow();

@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { KeyboardAvoidingView, Platform, TextInput, View } from "react-native";
-import { Lock } from "lucide-react-native";
+import { Fingerprint, Lock, ScanFace } from "lucide-react-native";
 import { Button, ButtonText } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { Pressable } from "@/components/ui/pressable";
@@ -27,7 +27,7 @@ export function LockScreen() {
 function LockForm() {
   const api = useApi();
   const colors = useColors();
-  const { unlock, unlockAfterReset } = useLock();
+  const { unlock, unlockAfterReset, biometric, biometricEnabled, unlockWithBiometric } = useLock();
   const { accounts } = useMail();
   const [step, setStep] = useState<"unlock" | "forgot" | "reset">("unlock");
   const [password, setPassword] = useState("");
@@ -56,6 +56,24 @@ function LockForm() {
       await unlock(password);
       setPassword("");
     });
+
+  const submitBiometric = () => run(unlockWithBiometric);
+
+  // Windows Hello or Touch ID: ask as soon as the lock screen is in front of you (now, or when
+  // the window comes back), once per lock; after that, the button asks again.
+  const biometricAsked = useRef(false);
+  useEffect(() => {
+    if (!biometricEnabled || typeof document === "undefined") return;
+    const ask = () => {
+      if (biometricAsked.current || !document.hasFocus() || document.visibilityState !== "visible") return;
+      biometricAsked.current = true;
+      void submitBiometric();
+    };
+    ask();
+    window.addEventListener("focus", ask);
+    return () => window.removeEventListener("focus", ask);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [biometricEnabled]);
 
   const sendCode = () =>
     run(async () => {
@@ -98,6 +116,26 @@ function LockForm() {
             <Button className="rounded-lg" disabled={busy || !password} onPress={() => void submitUnlock()}>
               <ButtonText>{busy ? "Checking…" : "Unlock"}</ButtonText>
             </Button>
+            {biometric && biometricEnabled ? (
+              <Pressable
+                onPress={() => void submitBiometric()}
+                disabled={busy}
+                accessibilityRole="button"
+                accessibilityLabel={`Unlock with ${biometric.name}`}
+                className="items-center gap-2 rounded-xl py-3 data-[hover=true]:bg-accent/60"
+              >
+                <View className="h-14 w-14 items-center justify-center rounded-full bg-muted">
+                  {biometric.kind === "touch-id" ? (
+                    <Fingerprint size={28} color={colors.foreground} strokeWidth={1.5} />
+                  ) : (
+                    <ScanFace size={28} color={colors.foreground} strokeWidth={1.5} />
+                  )}
+                </View>
+                <Text size="sm" className="text-muted-foreground">
+                  Unlock with {biometric.name}
+                </Text>
+              </Pressable>
+            ) : null}
             <Pressable onPress={() => (setStep("forgot"), setError(null))} className="items-center py-1">
               <Text size="sm" className="text-muted-foreground underline">
                 Forgot the password?

@@ -6,6 +6,7 @@ import { loadJson, saveJson } from "./storage";
 
 const AUTO_LOCK_KEY = "mail.autoLock";
 const LOCK_ON_HIDE_KEY = "mail.lockOnHide";
+const BIOMETRIC_KEY = "mail.biometricUnlock";
 
 declare global {
   interface Window {
@@ -15,6 +16,11 @@ declare global {
       /** Older desktop apps lack these: no unread count in the tray. */
       trayIcon?: () => Promise<string>;
       setUnread?: (count: number, images: { tray: string; overlay: string } | null) => void;
+    };
+    /** Desktop app: Windows Hello (camera, fingerprint, PIN) or Touch ID. Older desktop apps lack it. */
+    mailDesktopBiometric?: {
+      kind: () => Promise<BiometricKind | null>;
+      verify: () => Promise<string>;
     };
     /** This window is unlocked: a message window it opens starts unlocked too. */
     mailUnlocked?: boolean;
@@ -42,6 +48,38 @@ interface LockState {
   /** Lock as soon as the app is minimized, hidden or sent to the background. */
   lockOnHide: boolean;
   setLockOnHide: (on: boolean) => void;
+  /** What can unlock the app on this computer (desktop app only): Windows Hello or Touch ID. */
+  biometric: Biometric | null;
+  /** Unlock with it on this device (the password still works). */
+  biometricEnabled: boolean;
+  setBiometricEnabled: (on: boolean) => void;
+  /** Shows the system prompt; throws when it isn't confirmed. */
+  verifyBiometric: () => Promise<void>;
+  /** The system prompt, then unlock; throws when it isn't confirmed. */
+  unlockWithBiometric: () => Promise<void>;
+}
+
+export type BiometricKind = "windows-hello" | "touch-id";
+export interface Biometric {
+  kind: BiometricKind;
+  /** "Windows Hello" or "Touch ID". */
+  name: string;
+}
+const BIOMETRIC_NAMES: Record<BiometricKind, string> = { "windows-hello": "Windows Hello", "touch-id": "Touch ID" };
+
+const desktopBiometric = Platform.OS === "web" && typeof window !== "undefined" ? window.mailDesktopBiometric : undefined;
+
+/** Why Windows Hello or Touch ID didn't say yes, in words. */
+function biometricError(name: string, result: string): Error {
+  const reasons: Record<string, string> = {
+    Canceled: `${name} was canceled`,
+    RetriesExhausted: "Too many tries. Use the password",
+    DeviceBusy: `${name} is busy. Try again`,
+    DeviceNotPresent: "No camera or fingerprint reader found",
+    NotConfiguredForUser: "Windows Hello isn't set up. Set it up in Windows Settings → Accounts → Sign-in options",
+    DisabledByPolicy: `${name} is turned off on this computer`,
+  };
+  return new Error(reasons[result] ?? `${name} didn't work. Try again or use the password`);
 }
 
 const Context = createContext<LockState | null>(null);
@@ -66,6 +104,8 @@ export function LockProvider({ children }: { children: ReactNode }) {
   const [locked, setLocked] = useState(false);
   const [autoLock, setAutoLockState] = useState<AutoLock>(5);
   const [lockOnHide, setLockOnHideState] = useState(true);
+  const [biometric, setBiometric] = useState<Biometric | null>(null);
+  const [biometricEnabled, setBiometricEnabledState] = useState(false);
   const lastActive = useRef(Date.now());
 
   // Locked from the start when a password is set. Older servers have no lock: unlocked.
@@ -86,6 +126,13 @@ export function LockProvider({ children }: { children: ReactNode }) {
     void loadJson<boolean>(LOCK_ON_HIDE_KEY).then((saved) => {
       if (!cancelled && typeof saved === "boolean") setLockOnHideState(saved);
     });
+    void loadJson<boolean>(BIOMETRIC_KEY).then((saved) => {
+      if (!cancelled && typeof saved === "boolean") setBiometricEnabledState(saved);
+    });
+    desktopBiometric?.kind().then(
+      (kind) => !cancelled && kind && BIOMETRIC_NAMES[kind] && setBiometric({ kind, name: BIOMETRIC_NAMES[kind] }),
+      () => undefined,
+    );
     return () => {
       cancelled = true;
     };
@@ -158,6 +205,18 @@ export function LockProvider({ children }: { children: ReactNode }) {
     [api],
   );
 
+  const verifyBiometric = useCallback(async () => {
+    if (!desktopBiometric || !biometric) throw biometricError("This", "DeviceNotPresent");
+    const result = await desktopBiometric.verify();
+    if (result !== "Verified") throw biometricError(biometric.name, result);
+  }, [biometric]);
+
+  const unlockWithBiometric = useCallback(async () => {
+    await verifyBiometric();
+    lastActive.current = Date.now();
+    setLocked(false);
+  }, [verifyBiometric]);
+
   const value = useMemo<LockState>(
     () => ({
       ready,
@@ -183,8 +242,16 @@ export function LockProvider({ children }: { children: ReactNode }) {
         setLockOnHideState(on);
         void saveJson(LOCK_ON_HIDE_KEY, on);
       },
+      biometric,
+      biometricEnabled: biometric !== null && biometricEnabled,
+      setBiometricEnabled: (on) => {
+        setBiometricEnabledState(on);
+        void saveJson(BIOMETRIC_KEY, on);
+      },
+      verifyBiometric,
+      unlockWithBiometric,
     }),
-    [ready, enabled, locked, unlock, autoLock, lockOnHide],
+    [ready, enabled, locked, unlock, autoLock, lockOnHide, biometric, biometricEnabled, verifyBiometric, unlockWithBiometric],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
