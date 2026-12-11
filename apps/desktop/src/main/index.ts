@@ -88,12 +88,27 @@ function textFieldMenu(win: BrowserWindow): void {
 
 function registerNotificationIpc(): void {
   ipcMain.handle("mail:notifications-supported", () => Notification.isSupported());
-  ipcMain.on("mail:show-notification", (event, request: { title: string; body: string; tag: string; actions?: string[] }) => {
+  ipcMain.on("mail:show-notification", (event, request: {
+    title: string;
+    body: string;
+    tag: string;
+    actions?: string[];
+    mail?: { from: string; subject: string; preview: string };
+  }) => {
     if (!BrowserWindow.fromWebContents(event.sender) || !Notification.isSupported()) return;
     activeNotifications.get(request.tag)?.close();
     // Buttons (Mark as read, Delete…) on Windows and macOS; Linux shows the notification without them.
     const actions = process.platform === "linux" ? [] : (request.actions ?? []).map((text) => ({ type: "button" as const, text }));
-    const notification = new Notification({ title: request.title, body: request.body, id: notificationId(request.tag), icon: notificationIcon, actions });
+    // macOS has a subtitle line: sender, then subject, then the start of the text (as Apple Mail does).
+    const mail = process.platform === "darwin" ? request.mail : undefined;
+    const notification = new Notification({
+      title: mail ? mail.from : request.title,
+      subtitle: mail ? mail.subject : undefined,
+      body: mail ? mail.preview : request.body,
+      id: notificationId(request.tag),
+      icon: notificationIcon,
+      actions,
+    });
     // A button does its job in the background: the window stays where it is.
     notification.on("action", (details) => {
       if (!event.sender.isDestroyed()) event.sender.send("mail:notification-action", request.tag, details.actionIndex);

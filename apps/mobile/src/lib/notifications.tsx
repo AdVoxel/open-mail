@@ -35,7 +35,8 @@ declare global {
   interface Window {
     mailDesktopNotifications?: {
       isSupported: () => Promise<boolean>;
-      show: (title: string, body: string, tag: string, actions?: string[]) => void;
+      /** Mail: older desktop apps ignore it and show title and body. */
+      show: (title: string, body: string, tag: string, actions?: string[], mail?: NotificationMail) => void;
       onClick: (callback: (tag: string) => void) => () => void;
       /** Older desktop apps lack it: their notifications have no buttons. */
       onAction?: (callback: (tag: string, index: number) => void) => () => void;
@@ -83,13 +84,20 @@ let removeDesktopClickListener: (() => void) | undefined;
 const desktopActionHandlers = new Map<string, NotificationAction[]>();
 let removeDesktopActionListener: (() => void) | undefined;
 
+/** A new message's parts: macOS shows them as title, subtitle and text. */
+interface NotificationMail {
+  from: string;
+  subject: string;
+  preview: string;
+}
+
 /** A button on a desktop notification (Windows and macOS). */
 interface NotificationAction {
   label: string;
   run: () => void;
 }
 
-function show(title: string, body: string, tag: string, onClick?: () => void, actions: NotificationAction[] = []) {
+function show(title: string, body: string, tag: string, onClick?: () => void, actions: NotificationAction[] = [], mail?: NotificationMail) {
   const desktop = window.mailDesktopNotifications;
   if (desktop) {
     if (onClick) {
@@ -112,7 +120,7 @@ function show(title: string, body: string, tag: string, onClick?: () => void, ac
         handlers?.[index]?.run();
       });
     }
-    desktop.show(title, body, tag, withButtons ? actions.map((a) => a.label) : undefined);
+    desktop.show(title, body, tag, withButtons ? actions.map((a) => a.label) : undefined, mail);
     return;
   }
   const notification = new Notification(title, { body, tag });
@@ -183,7 +191,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       if (locked) return show("New mail", "Unlock Mail to read it.", "mail-locked");
       const from = displayName(message.from);
       show(
-        message.subject,
+        message.subject || "(no subject)",
         preview ? `${from}: ${preview}` : from,
         `${message.accountId}:${message.uid}`,
         () => router.push({ pathname: "/message", params: { accountId: message.accountId, folder: message.folder, uid: String(message.uid) } }),
@@ -192,6 +200,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
           { label: "Delete", run: () => latest.current.remove(message) },
           { label: "Spam", run: () => latest.current.spam(message) },
         ],
+        { from, subject: message.subject || "(no subject)", preview },
       );
     };
     const onReminder = ({ event }: EventReminder) => {
