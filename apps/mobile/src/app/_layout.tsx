@@ -111,26 +111,27 @@ function SidebarRail({ onExpand }: { onExpand: () => void }) {
     <View style={{ width: 56, backgroundColor: colors.surface, zIndex: 30 }} className="items-center border-r border-border">
       <View className="w-full border-b border-border">
         <View className="h-14 items-center justify-center">
-          <IconButton icon={PanelLeftOpen} size={16} label="Expand sidebar" onPress={onExpand} />
+          <IconButton tooltipRight icon={PanelLeftOpen} size={16} label="Expand sidebar" onPress={onExpand} />
         </View>
       </View>
       <View className="flex-1 items-center gap-1 pt-3">
-        <IconButton icon={PenSquare} label="New message" onPress={() => router.push("/compose")} />
+        <IconButton tooltipRight icon={PenSquare} label="New message" onPress={() => router.push("/compose")} />
         <View className="my-2 h-px w-6 bg-border" />
-        <IconButton icon={Mail} label="Mail" active={pathname === "/" || pathname === "/message"} onPress={() => go("/")} />
-        <IconButton icon={ContactIcon} label="Contacts" active={pathname === "/contacts"} onPress={() => go("/contacts")} />
+        <IconButton tooltipRight icon={Mail} label="Mail" active={pathname === "/" || pathname === "/message"} onPress={() => go("/")} />
+        <IconButton tooltipRight icon={ContactIcon} label="Contacts" active={pathname === "/contacts"} onPress={() => go("/contacts")} />
         <IconButton
+          tooltipRight
           icon={CalendarDays}
           label="Calendar"
           active={pathname === "/calendar" || pathname === "/event"}
           onPress={() => go("/calendar")}
         />
-        <IconButton icon={Clock} label="Scheduled" active={pathname === "/scheduled"} onPress={() => go("/scheduled")} />
-        {lock.enabled ? <IconButton icon={Lock} label="Lock now" onPress={lock.lock} /> : null}
+        <IconButton tooltipRight icon={Clock} label="Scheduled" active={pathname === "/scheduled"} onPress={() => go("/scheduled")} />
+        {lock.enabled ? <IconButton tooltipRight icon={Lock} label="Lock now" onPress={lock.lock} /> : null}
       </View>
       {/* As tall as the sidebar's footer, so its line stays put when collapsing. */}
       <View className="h-12 w-full items-center justify-center border-t border-border">
-        <IconButton icon={Settings} label="Settings" active={pathname === "/settings"} onPress={() => go("/settings")} tooltipAbove />
+        <IconButton tooltipRight icon={Settings} label="Settings" active={pathname === "/settings"} onPress={() => go("/settings")} />
       </View>
     </View>
   );

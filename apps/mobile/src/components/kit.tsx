@@ -31,6 +31,7 @@ export function IconButton({
   disabled,
   size = 18,
   tooltipAbove = false,
+  tooltipRight = false,
   spinning = false,
 }: {
   icon: Icon;
@@ -42,13 +43,17 @@ export function IconButton({
   size?: number;
   /** Show the tooltip above the button (for buttons at the bottom of the screen). */
   tooltipAbove?: boolean;
+  /** Show the tooltip to the right of the button, centred on it (for buttons in a vertical rail). */
+  tooltipRight?: boolean;
   /** Turn the icon round and round (something is loading). */
   spinning?: boolean;
 }) {
   const colors = useColors();
   const tooltip = useTooltip();
   return (
-    <View ref={tooltip.ref}>
+    // While its tooltip shows, above the buttons next to it (on web every View is its own
+    // layer, so a later button would otherwise be painted over the tooltip).
+    <View ref={tooltip.ref} style={tooltip.side ? { zIndex: 60 } : undefined}>
       <Pressable
         onPress={() => {
           tooltip.hide();
@@ -70,7 +75,16 @@ export function IconButton({
       {tooltip.side ? (
         <View
           pointerEvents="none"
-          style={{ position: "absolute", ...(tooltipAbove ? { bottom: "100%", marginBottom: 4 } : { top: "100%", marginTop: 4 }), zIndex: 50, ...(tooltip.side === "right" ? { right: 0 } : tooltip.side === "left" ? { left: 0 } : { left: "50%", transform: [{ translateX: "-50%" }] }) }}
+          style={{
+            position: "absolute",
+            zIndex: 50,
+            ...(tooltipRight
+              ? { left: "100%", marginLeft: 8, top: "50%", transform: [{ translateY: "-50%" }] }
+              : {
+                  ...(tooltipAbove ? { bottom: "100%", marginBottom: 4 } : { top: "100%", marginTop: 4 }),
+                  ...(tooltip.side === "right" ? { right: 0 } : tooltip.side === "left" ? { left: 0 } : { left: "50%", transform: [{ translateX: "-50%" }] }),
+                }),
+          }}
           className="rounded-md bg-foreground px-2 py-1"
         >
           <Text size="xs" className="font-medium text-background web:whitespace-nowrap">
