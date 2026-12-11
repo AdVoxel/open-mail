@@ -45,9 +45,10 @@ function serveExportedUi(): void {
   });
 }
 
-// No File/Edit/View/Window menus. Windows and Linux get no menu bar at all.
-// macOS always has a menu bar, so it keeps only the app menu (About, Hide, Quit);
-// a hidden Edit menu keeps Cmd+C/V/X/A/Z working in text fields.
+// No File/View/Window menus. Windows and Linux get no menu bar at all.
+// macOS always has a menu bar, so it keeps the app menu (About, Hide, Quit) and the
+// Edit menu: Cmd+C/V/X/A/Z in text fields come from it. It has to stay visible,
+// since macOS ignores the shortcuts of items in a hidden menu.
 function setAppMenu(): void {
   if (process.platform !== "darwin") {
     Menu.setApplicationMenu(null);
@@ -55,8 +56,26 @@ function setAppMenu(): void {
   }
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { role: "appMenu" },
-    { role: "editMenu", visible: false },
+    { role: "editMenu" },
   ]));
+}
+
+/** Right-click in a text field: Cut, Copy, Paste and Select All. */
+function textFieldMenu(win: BrowserWindow): void {
+  win.webContents.on("context-menu", (_event, params) => {
+    if (!params.isEditable) return;
+    const can = params.editFlags;
+    Menu.buildFromTemplate([
+      { role: "undo", enabled: can.canUndo },
+      { role: "redo", enabled: can.canRedo },
+      { type: "separator" },
+      { role: "cut", enabled: can.canCut },
+      { role: "copy", enabled: can.canCopy },
+      { role: "paste", enabled: can.canPaste },
+      { type: "separator" },
+      { role: "selectAll", enabled: can.canSelectAll },
+    ]).popup({ window: win });
+  });
 }
 
 function registerNotificationIpc(): void {
@@ -215,6 +234,7 @@ function setUpWindow(win: BrowserWindow): void {
   };
   win.on("minimize", hidden);
   win.on("hide", hidden);
+  textFieldMenu(win);
 
   // "Open in new window" opens an app window; links in emails open in the default browser.
   win.webContents.setWindowOpenHandler(({ url }) => {
