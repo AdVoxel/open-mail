@@ -17,3 +17,6 @@ build/
 # Server data (accounts, encryption key, scheduled mail)
 server/data/
 apps/desktop/release/
+
+# Windows "downloaded from the internet" tags (WSL)
+*:Zone.Identifier
