@@ -53,6 +53,9 @@ trap 'rm -rf "$out" "$cfg"' EXIT
 chmod 600 "$cfg"
 
 # ------------------------------------------------------------------ build
+# In-place edits that work with GNU sed (Linux) and BSD sed (macOS): the last argument is the
+# file. Byte by byte (LC_ALL=C): macOS sed stops at bytes it reads as invalid text otherwise.
+sed_i() { LC_ALL=C sed -i.orig "$@" && rm -f "${@: -1}.orig"; }
 base_path="${APP_BASE_PATH:-}"
 base_path="${base_path%/}"
 [ -z "$base_path" ] || base_path="/${base_path#/}"
@@ -71,11 +74,11 @@ build_id="$(git -C "$repo" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 # Everything the app loads comes from the CDN by its full address: the page's own
 # links, the per-page chunks the main script loads on demand, and the images in the
 # bundle. (Relative to the page, mail.advoxel.com would answer them with the HTML.)
-sed -i -e "s#=\"$base_path/_expo/#=\"$public_base/_expo/#g" -e "s#=\"$base_path/favicon.ico#=\"$public_base/favicon.ico#g" "$out/index.html"
+sed_i -e "s#=\"$base_path/_expo/#=\"$public_base/_expo/#g" -e "s#=\"$base_path/favicon.ico#=\"$public_base/favicon.ico#g" "$out/index.html"
 rewritten=()
 while IFS= read -r -d '' file; do
   before="$(md5sum < "$file")"
-  sed -i -e "s#\"$base_path/_expo/#\"$public_base/_expo/#g" -e "s#\"$base_path/assets/#\"$public_base/assets/#g" \
+  sed_i -e "s#\"$base_path/_expo/#\"$public_base/_expo/#g" -e "s#\"$base_path/assets/#\"$public_base/assets/#g" \
     -e "s#url($base_path/assets/#url($public_base/assets/#g" "$file"
   [ "$before" = "$(md5sum < "$file")" ] || rewritten+=("${file#"$out"/}")
 done < <(find "$out/_expo" -type f \( -name '*.js' -o -name '*.css' \) -print0)
@@ -87,12 +90,12 @@ if grep -rqE "\"$base_path/_expo/static/js/" "$out/_expo"; then echo "Some page 
 # hash in the address so browsers and the CDN pick up a new icon at once.
 if [ -f "$out/favicon.ico" ]; then
   icon_version="$(md5sum < "$out/favicon.ico" | cut -c1-8)"
-  sed -i -E 's#<link rel="(shortcut )?icon"[^>]*>##g' "$out/index.html"
-  sed -i "s#</head>#<link rel=\"icon\" href=\"$public_base/favicon.ico?v=$icon_version\" sizes=\"16x16 32x32 48x48 64x64\"/></head>#" "$out/index.html"
+  sed_i -E 's#<link rel="(shortcut )?icon"[^>]*>##g' "$out/index.html"
+  sed_i "s#</head>#<link rel=\"icon\" href=\"$public_base/favicon.ico?v=$icon_version\" sizes=\"16x16 32x32 48x48 64x64\"/></head>#" "$out/index.html"
 fi
 
 # Opened as …/index.html: drop that part before the app starts, or the router reads it as a page.
-sed -i 's#<head>#<head><script>if(location.pathname.endsWith("/index.html"))history.replaceState(null,"",location.pathname.slice(0,-10)+location.search+location.hash)</script>#' "$out/index.html"
+sed_i 's#<head>#<head><script>if(location.pathname.endsWith("/index.html"))history.replaceState(null,"",location.pathname.slice(0,-10)+location.search+location.hash)</script>#' "$out/index.html"
 
 # ----------------------------------------------------------------- upload
 # Temporary s3cmd settings (deleted on exit): keys never land in a file of the repo.
@@ -111,7 +114,7 @@ run() {
 s3() { run s3cmd -c "$cfg" --acl-public --no-progress "$@"; }
 target="s3://$bucket/$prefix"
 
-echo "Uploading to $target…"
+echo "Uploading to ${target}…"
 # Scripts, styles and images carry a content hash in their names: cache them for a year.
 # The ones rewritten above keep their names when only the CDN address changes, so they
 # aren't cached (and their CDN copies are flushed below). HTML goes last, so the live
@@ -150,6 +153,7 @@ if [ -z "${DIGITALOCEAN_ACCESS_TOKEN:-}" ] && [ -z "$dry" ]; then
 else
   cdn="${DO_CDN_ID:-}"
   if [ -z "$cdn" ] && [ -z "$dry" ]; then
+    command -v doctl >/dev/null || { echo "Set DO_CDN_ID (the CDN endpoint id), or install doctl to look it up." >&2; exit 1; }
     cdn="$(doctl compute cdn list --format ID,Origin --no-header | awk -v origin="$bucket.$endpoint" '$2 == origin { print $1; exit }')"
   fi
   if [ -z "$cdn" ] && [ -z "$dry" ]; then
@@ -157,7 +161,15 @@ else
   else
     files="$(IFS=,; echo "${html_keys[*]}")"
     echo "Clearing the CDN cache of the HTML (and the rewritten scripts)…"
-    run doctl compute cdn flush "${cdn:-<cdn-id>}" --files "$files"
+    if command -v doctl >/dev/null || [ -n "$dry" ]; then
+      run doctl compute cdn flush "${cdn:-<cdn-id>}" --files "$files"
+    else
+      # Without doctl: the same request to DigitalOcean's API.
+      list="$(printf '"%s",' "${html_keys[@]}")"
+      curl -fsS -o /dev/null -X DELETE "https://api.digitalocean.com/v2/cdn/endpoints/$cdn/cache" \
+        -H "Authorization: Bearer $DIGITALOCEAN_ACCESS_TOKEN" -H "Content-Type: application/json" \
+        -d "{\"files\":[${list%,}]}"
+    fi
   fi
 fi
 
