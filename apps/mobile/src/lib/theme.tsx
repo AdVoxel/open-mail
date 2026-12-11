@@ -198,7 +198,7 @@ export function useSurfaceVars() {
 
 /**
  * The reading pane: in white or black when chosen (the toggle at its bottom
- * right), whatever the app's theme; otherwise as the theme. Its children see
+ * left), whatever the app's theme; otherwise as the theme. Its children see
  * the chosen scheme's colors, both in classNames (the theme's CSS variables,
  * set on this view) and in useColors().
  */
