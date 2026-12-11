@@ -886,10 +886,13 @@ function NotificationsSection() {
         }
       />
       {enabled ? (
-        <View className="items-start">
+        <View className="items-start gap-1.5">
           <Button size="sm" variant="outline" className="rounded-lg" onPress={test}>
             <ButtonText>Send a test notification</ButtonText>
           </Button>
+          <Text size="xs" className="text-muted-foreground">
+            Nothing shows up? Do Not Disturb or a Focus (such as Sleep) keeps notifications quiet: they wait in the notification center.
+          </Text>
         </View>
       ) : null}
       {alertsRow}

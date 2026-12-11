@@ -113,6 +113,11 @@ function registerNotificationIpc(): void {
     notification.on("close", () => {
       if (activeNotifications.get(request.tag) === notification) activeNotifications.delete(request.tag);
     });
+    // The system refused it (notifications turned off for the app): the page tells the user.
+    notification.on("failed", (_event, error) => {
+      if (activeNotifications.get(request.tag) === notification) activeNotifications.delete(request.tag);
+      if (!event.sender.isDestroyed()) event.sender.send("mail:notification-failed", request.tag, error);
+    });
     notification.show();
   });
 }

@@ -39,6 +39,8 @@ declare global {
       onClick: (callback: (tag: string) => void) => () => void;
       /** Older desktop apps lack it: their notifications have no buttons. */
       onAction?: (callback: (tag: string, index: number) => void) => () => void;
+      /** Older desktop apps lack it: a refused notification goes unnoticed. */
+      onFailed?: (callback: (tag: string, error: string) => void) => () => void;
     };
   }
 }
@@ -65,6 +67,16 @@ interface NotificationsState {
 }
 
 const Context = createContext<NotificationsState | null>(null);
+
+const TEST_TAG = "mail-test";
+
+/** Where this computer's system turns notifications on for the app. */
+function blockedNotificationsHint(): string {
+  const platform = typeof navigator === "undefined" ? "" : navigator.userAgent;
+  if (/Mac/i.test(platform)) return "Turn them on in System Settings → Notifications → OpenMail.";
+  if (/Windows/i.test(platform)) return "Turn them on in Settings → System → Notifications → OpenMail.";
+  return "Turn them on for OpenMail in your desktop's notification settings.";
+}
 
 const desktopClickHandlers = new Map<string, () => void>();
 let removeDesktopClickListener: (() => void) | undefined;
@@ -226,10 +238,21 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const test = useCallback(() => {
-    if (typeof window !== "undefined" && (window.mailDesktopNotifications || (browserNotificationsSupported && Notification.permission === "granted"))) {
-      show("Notifications are on", "New mail will show up like this.", "mail-test");
+    if (typeof window === "undefined") return;
+    const desktop = window.mailDesktopNotifications;
+    if (!desktop && !(browserNotificationsSupported && Notification.permission === "granted")) return;
+    // Desktop: the system can refuse it (notifications turned off for OpenMail); say where to turn them on.
+    if (desktop?.onFailed) {
+      const off = desktop.onFailed((tag) => {
+        if (tag !== TEST_TAG) return;
+        off();
+        clearTimeout(timer);
+        notify("Notifications are blocked for OpenMail", blockedNotificationsHint(), "error", { duration: 15_000 });
+      });
+      const timer = setTimeout(off, 10_000);
     }
-  }, []);
+    show("Notifications are on", "New mail will show up like this.", TEST_TAG);
+  }, [notify]);
 
   const setEventAlerts = useCallback((on: boolean) => {
     setEventAlertsState(on);

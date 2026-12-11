@@ -16,6 +16,12 @@ contextBridge.exposeInMainWorld("mailDesktopNotifications", {
     ipcRenderer.on("mail:notification-click", listener);
     return () => ipcRenderer.removeListener("mail:notification-click", listener);
   },
+  /** The system refused a notification (turned off for the app): its tag and the error. */
+  onFailed: (callback: (tag: string, error: string) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, tag: string, error: string) => callback(tag, error);
+    ipcRenderer.on("mail:notification-failed", listener);
+    return () => ipcRenderer.removeListener("mail:notification-failed", listener);
+  },
 });
 
 contextBridge.exposeInMainWorld("mailDesktopWindow", {
