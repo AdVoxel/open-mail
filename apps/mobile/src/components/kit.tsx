@@ -1,6 +1,6 @@
 // Small building blocks on top of the gluestack-ui components, so screens share one look.
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ComponentRef, type ComponentType, type ReactNode } from "react";
-import { ActivityIndicator, Animated, Dimensions, Easing, Platform, TextInput, View } from "react-native";
+import { ActivityIndicator, Animated, Easing, Platform, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { RefreshCw, type LucideProps } from "lucide-react-native";
 import {
@@ -17,6 +17,7 @@ import { Pressable } from "@/components/ui/pressable";
 import { Switch } from "@/components/ui/switch";
 import { Text } from "@/components/ui/text";
 import { Toast, ToastDescription, ToastTitle, useToast } from "@/components/ui/toast";
+import { HoverLabel, type Anchor } from "@/src/components/Tooltip";
 import { initials } from "@/src/lib/format";
 import { useColors } from "@/src/lib/theme";
 
@@ -51,9 +52,7 @@ export function IconButton({
   const colors = useColors();
   const tooltip = useTooltip();
   return (
-    // While its tooltip shows, above the buttons next to it (on web every View is its own
-    // layer, so a later button would otherwise be painted over the tooltip).
-    <View ref={tooltip.ref} style={tooltip.side ? { zIndex: 60 } : undefined}>
+    <View ref={tooltip.ref}>
       <Pressable
         onPress={() => {
           tooltip.hide();
@@ -72,25 +71,9 @@ export function IconButton({
           <IconComponent size={size} color={color ?? colors.foreground} strokeWidth={1.75} />
         </Spin>
       </Pressable>
-      {tooltip.side ? (
-        <View
-          pointerEvents="none"
-          style={{
-            position: "absolute",
-            zIndex: 50,
-            ...(tooltipRight
-              ? { left: "100%", marginLeft: 8, top: "50%", transform: [{ translateY: "-50%" }] }
-              : {
-                  ...(tooltipAbove ? { bottom: "100%", marginBottom: 4 } : { top: "100%", marginTop: 4 }),
-                  ...(tooltip.side === "right" ? { right: 0 } : tooltip.side === "left" ? { left: 0 } : { left: "50%", transform: [{ translateX: "-50%" }] }),
-                }),
-          }}
-          className="rounded-md bg-foreground px-2 py-1"
-        >
-          <Text size="xs" className="font-medium text-background web:whitespace-nowrap">
-            {label}
-          </Text>
-        </View>
+      {tooltip.anchor ? (
+        // Floats above everything (rendered into the page body on web), so no card or pane clips it.
+        <HoverLabel label={label} anchor={tooltip.anchor} placement={tooltipRight ? "right" : tooltipAbove ? "above" : "below"} />
       ) : null}
     </View>
   );
@@ -143,31 +126,28 @@ const TOOLTIP_DELAY_MS = 500;
 
 /**
  * A hover tooltip for web/desktop that shows only after the pointer rests a
- * moment. `side` keeps it inside the window: near the right edge it lines up
- * with the button's right side, near the left edge with its left side.
+ * moment. `anchor` is the button's place in the window; HoverLabel keeps the
+ * label inside the window from there.
  */
 function useTooltip() {
   const ref = useRef<ComponentRef<typeof View>>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const [side, setSide] = useState<"left" | "center" | "right" | null>(null);
+  const [anchor, setAnchor] = useState<Anchor | null>(null);
 
   const hide = useCallback(() => {
     clearTimeout(timer.current);
-    setSide(null);
+    setAnchor(null);
   }, []);
 
   const schedule = useCallback(() => {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
-      ref.current?.measureInWindow((x, _y, width) => {
-        const windowWidth = Dimensions.get("window").width;
-        setSide(x + width / 2 > windowWidth - 120 ? "right" : x + width / 2 < 120 ? "left" : "center");
-      });
+      ref.current?.measureInWindow((x, y, width, height) => setAnchor({ x, y, width, height }));
     }, TOOLTIP_DELAY_MS);
   }, []);
 
   useEffect(() => () => clearTimeout(timer.current), []);
-  return { ref, side, schedule, hide };
+  return { ref, anchor, schedule, hide };
 }
 
 /** Top bar of a pane or screen. */
