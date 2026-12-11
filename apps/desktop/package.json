@@ -1,6 +1,6 @@
 {
   "name": "@mail-app/desktop",
-  "version": "0.1.20",
+  "version": "0.1.21",
   "private": true,
   "homepage": "https://mail.advoxel.com",
   "type": "module",
@@ -37,6 +37,14 @@
       "package.json"
     ],
     "npmRebuild": false,
+    "protocols": [
+      {
+        "name": "Email",
+        "schemes": [
+          "mailto"
+        ]
+      }
+    ],
     "mac": {
       "target": "dmg",
       "category": "public.app-category.productivity",
@@ -69,6 +77,7 @@
       ]
     },
     "nsis": {
+      "include": "installer/mailto.nsh",
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
