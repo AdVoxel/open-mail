@@ -872,7 +872,7 @@ export default function ComposeScreen() {
             </View>
             {readReceipt ? (
               <Text size="xs" className="text-muted-foreground">
-                The recipient's mail app asks them whether to send it (Outlook, Apple Mail, Thunderbird); it comes back as an email. Gmail never sends one.
+                Only some mail apps send one, and they ask the reader first (Outlook, Thunderbird); it comes back as an email. Gmail and Apple Mail never send one.
               </Text>
             ) : null}
           </View>
