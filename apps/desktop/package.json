@@ -1,6 +1,6 @@
 {
   "name": "@mail-app/desktop",
-  "version": "0.1.19",
+  "version": "0.1.20",
   "private": true,
   "homepage": "https://mail.advoxel.com",
   "type": "module",
@@ -27,7 +27,7 @@
   "author": "Eduardo Rodrigues",
   "build": {
     "appId": "com.openmail.desktop",
-    "productName": "Mail",
+    "productName": "OpenMail",
     "electronVersion": "45.2.2",
     "directories": {
       "output": "release"
@@ -42,7 +42,7 @@
       "category": "public.app-category.productivity",
       "icon": "../mobile/assets/apple/default.png",
       "identity": "-",
-      "artifactName": "Mail-${version}-${arch}.${ext}",
+      "artifactName": "OpenMail-${version}-${arch}.${ext}",
       "extraResources": [
         {
           "from": "../mobile/assets/apple/default.png",
@@ -74,7 +74,7 @@
       "allowToChangeInstallationDirectory": true,
       "createStartMenuShortcut": true,
       "createDesktopShortcut": true,
-      "artifactName": "Mail-Setup-${version}-${arch}.${ext}"
+      "artifactName": "OpenMail-Setup-${version}-${arch}.${ext}"
     },
     "linux": {
       "category": "Network",
@@ -91,7 +91,7 @@
         }
       ],
       "maintainer": "Eduardo Rodrigues",
-      "artifactName": "Mail-${version}.${ext}"
+      "artifactName": "OpenMail-${version}.${ext}"
     }
   }
 }
