@@ -176,6 +176,9 @@ export function createMailApi(baseUrl: string, token: string) {
       request<{ ok: true }>(msg(id, folder, uid), { method: "PATCH", body: flags }),
     move: (id: AccountId, folder: string, uid: number, to: MoveTarget) =>
       request<{ destination: string; uid?: number }>(msg(id, folder, uid, "/move"), { method: "POST", body: { to } }),
+    /** Answers the sender's read receipt request: `send` sends the receipt, false declines it. */
+    answerReceipt: (id: AccountId, folder: string, uid: number, send: boolean) =>
+      request<{ ok: true }>(msg(id, folder, uid, "/receipt"), { method: "POST", body: { send }, timeoutMs: 60_000 }),
     /** To the account's spam folder; `block` also blocks the sender from then on. */
     reportSpam: (id: AccountId, folder: string, uid: number, block?: BlockInput) =>
       request<{ destination: string; uid?: number; rule?: BlockRule }>(msg(id, folder, uid, "/spam"), { method: "POST", body: { block } }),

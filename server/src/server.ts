@@ -157,6 +157,7 @@ const BlockInputSchema = z.object({
   value: z.string().trim().min(1).max(300),
 });
 const SpamSchema = z.object({ block: BlockInputSchema.optional() });
+const ReceiptSchema = z.object({ send: z.boolean() });
 
 const LabelIdSchema = z.string().regex(/^[0-9a-f]{8}$/, "Unknown label id");
 
@@ -459,6 +460,16 @@ export function startServer({
       async (req, params, url) => {
         const { to } = parse(MoveSchema, await readJson(req));
         return mail.moveMessage(requireAccount(params), folderParam(url), uidParam(params), to);
+      },
+    ],
+    // A read receipt the sender asked for: send it, or decline (either way it isn't asked again).
+    [
+      "POST",
+      "/api/accounts/:id/messages/:uid/receipt",
+      async (req, params, url) => {
+        const { send } = parse(ReceiptSchema, await readJson(req));
+        await mail.answerReceipt(requireAccount(params), folderParam(url), uidParam(params), send);
+        return { ok: true };
       },
     ],
     // Spam: to the account's spam folder, optionally blocking the sender from then on.

@@ -13,6 +13,7 @@ import {
   Hourglass,
   Inbox,
   Mail,
+  MailCheck,
   MailOpen,
   Paperclip,
   Reply,
@@ -58,6 +59,54 @@ function AddressLine({ label, list }: { label: string; list: Address[] }) {
       </Text>
       {list.map(formatAddress).join(", ")}
     </Text>
+  );
+}
+
+/** The sender asked for a read receipt: send it or ignore it, once (the server remembers). */
+function ReceiptRequest({ message }: { message: MailMessage }) {
+  const api = useApi();
+  const notify = useNotify();
+  const colors = useColors();
+  const { accounts, folders } = useMail();
+  const [answered, setAnswered] = useState(Boolean(message.receiptAnswered));
+  const [busy, setBusy] = useState(false);
+  const to = message.receiptRequestedBy;
+  const sender = message.from.address.toLowerCase();
+  // Your own mail (in Sent, Drafts, or sent from one of your accounts) asks others, not you.
+  const own = accounts.some((a) => [a.address, a.login].some((x) => x?.toLowerCase() === sender));
+  const role = folders[message.accountId]?.find((f) => f.path === message.folder)?.role;
+  if (!to || answered || own || role === "sent" || role === "drafts") return null;
+
+  const answer = async (send: boolean) => {
+    setBusy(true);
+    try {
+      await api.answerReceipt(message.accountId, message.folder, message.uid, send);
+      setAnswered(true);
+      if (send) notify("Read receipt sent");
+    } catch (e) {
+      const text = (e as Error).message;
+      notify(send ? "Couldn't send the read receipt" : "Couldn't ignore the request", text === "Not found" ? "The server is out of date: update and restart it." : text, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <View
+      className="flex-row flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2"
+      style={{ borderColor: `${colors.accent}66`, backgroundColor: `${colors.accent}14` }}
+    >
+      <MailCheck size={15} color={colors.accent} />
+      <Text size="sm" className="min-w-0 flex-1">
+        {displayName(message.from)} asked for a read receipt{to.toLowerCase() !== sender ? ` (to ${to})` : ""}.
+      </Text>
+      <Button size="sm" variant="outline" className="rounded-lg" disabled={busy} onPress={() => void answer(false)}>
+        <ButtonText>Ignore</ButtonText>
+      </Button>
+      <Button size="sm" className="rounded-lg" disabled={busy} onPress={() => void answer(true)}>
+        <ButtonText>{busy ? "Sending…" : "Send receipt"}</ButtonText>
+      </Button>
+    </View>
   );
 }
 
@@ -192,6 +241,8 @@ function MessageView({ message, onCollapse }: { message: MailMessage; onCollapse
           ) : null}
         </View>
       ) : null}
+
+      <ReceiptRequest message={message} />
 
       <MessageBody message={message} />
 

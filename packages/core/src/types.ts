@@ -303,6 +303,10 @@ export interface MailMessage extends MessageHeader {
   text: string;
   html: string | null;
   attachments: AttachmentInfo[];
+  /** The sender asks for a read receipt, to be sent to this address (Disposition-Notification-To). */
+  receiptRequestedBy?: string;
+  /** That request was answered already, with a receipt or by declining (the $MDNSent keyword). */
+  receiptAnswered?: boolean;
 }
 
 export interface OutgoingAttachment {

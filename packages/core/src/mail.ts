@@ -7,6 +7,7 @@ import {
   type SearchObject,
 } from "imapflow";
 import { simpleParser, type AddressObject } from "mailparser";
+import { buildReadReceipt, receiptAddress, RECEIPT_KEYWORD } from "./receipt.js";
 import nodemailer from "nodemailer";
 import type { ConfigStore, StoredAccount } from "./config.js";
 import { refreshGoogleAccessToken, signInWithGoogle, type GoogleClient, type GoogleClientSource } from "./google-oauth.js";
@@ -550,7 +551,35 @@ export class MailService {
         size: a.size,
         inline: a.contentDisposition === "inline" && Boolean(a.contentId),
       })),
+      receiptRequestedBy: receiptAddress(parsed),
+      receiptAnswered: msg.flags?.has(RECEIPT_KEYWORD) ?? false,
     };
+  }
+
+  /**
+   * Answers a message's read receipt request: `send` sends the receipt to the address it
+   * asks for; either way the message is marked as answered, so it isn't asked again.
+   */
+  async answerReceipt(id: AccountId, folder: string, uid: number, send: boolean): Promise<void> {
+    const account = this.account(id);
+    if (send) {
+      const msg = await this.fetchSource(id, folder, uid);
+      const parsed = await simpleParser(msg.source!);
+      const to = receiptAddress(parsed);
+      if (!to) throw new MailError(409, "This message doesn't ask for a read receipt");
+      const { raw, envelope } = await buildReadReceipt(account, parsed, to);
+      try {
+        await smtpTransport(account.smtp, await this.credentials(account)).sendMail({ envelope, raw });
+      } catch (err) {
+        throw new MailError(502, `SMTP (${account.smtp.host}): ${describe(err)}`);
+      }
+    }
+    try {
+      await this.withFolder(id, folder, (imap) => imap.messageFlagsAdd(String(uid), [RECEIPT_KEYWORD], { uid: true }));
+    } catch (err) {
+      // Servers that don't keep keywords: the receipt went out, but the request shows again next time.
+      console.warn(`[receipt ${account.address}] couldn't mark the message as answered: ${describe(err)}`);
+    }
   }
 
   /**
