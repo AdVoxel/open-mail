@@ -784,6 +784,49 @@ function AiSection() {
 
 // --------------------------------------------------------- notifications
 
+/** Desktop app: OpenMail as the system's mail app, for email links (mailto:) clicked anywhere. */
+function DefaultMailAppSection() {
+  const colors = useColors();
+  const desktop = Platform.OS === "web" ? window.mailDesktopWindow : undefined;
+  const [status, setStatus] = useState<{ isDefault: boolean; viaSettings: boolean } | null>(null);
+  const refresh = () => void desktop?.mailAppStatus?.().then(setStatus, () => setStatus(null));
+  useEffect(() => {
+    refresh();
+    // Windows: the choice is made in Settings; it shows here when you come back to the app.
+    if (Platform.OS !== "web") return;
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (!status || !desktop?.makeDefaultMailApp) return null;
+  const makeDefault = desktop.makeDefaultMailApp;
+
+  return (
+    <>
+      <SectionTitle>Default mail app</SectionTitle>
+      <Card className="flex-row items-center gap-3 p-4">
+        <View className="flex-1">
+          <Text size="sm" className="font-medium">
+            {status.isDefault ? "OpenMail opens email links" : "Email links open in another app"}
+          </Text>
+          <Text size="xs" className="text-muted-foreground">
+            {status.viaSettings && !status.isDefault
+              ? "Links such as mailto:someone@example.com start a new message here. Windows lets you choose this in its Settings: pick OpenMail for MAILTO."
+              : "Links such as mailto:someone@example.com, in the browser or other apps, start a new message here."}
+          </Text>
+        </View>
+        {status.isDefault ? (
+          <Check size={18} color={colors.accent} strokeWidth={2.5} />
+        ) : (
+          <Button size="sm" className="rounded-lg" onPress={() => void makeDefault().then(refresh)}>
+            <ButtonText>{status.viaSettings ? "Open Windows Settings" : "Make default"}</ButtonText>
+          </Button>
+        )}
+      </Card>
+    </>
+  );
+}
+
 function NotificationsSection() {
   const notify = useNotify();
   const { supported, enabled, permission, setEnabled, test, eventAlerts, setEventAlerts } = useNotifications();
@@ -1287,6 +1330,8 @@ export default function SettingsScreen() {
 
         <SectionTitle>Notifications</SectionTitle>
         <NotificationsSection />
+
+        <DefaultMailAppSection />
 
         <SectionTitle>AI</SectionTitle>
         <AiSection />

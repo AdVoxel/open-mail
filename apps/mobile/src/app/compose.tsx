@@ -78,8 +78,13 @@ export default function ComposeScreen() {
     scheduledId?: string;
     /** A draft minimized to a bar, being reopened. */
     draft?: string;
-    /** New message to this address (from Contacts). */
+    /** New message to this address (from Contacts or an email link). */
     to?: string;
+    /** New message from an email link (mailto:): what the link gives. */
+    cc?: string;
+    bcc?: string;
+    subject?: string;
+    body?: string;
   }>();
   const drafts = useDrafts();
   const [sendDelay] = useSendDelay();
@@ -240,11 +245,24 @@ export default function ComposeScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, mode, params.scheduledId, params.accountId, params.folder, params.uid, params.draft]);
 
-  // New message from Contacts: start with that address.
+  // New message from Contacts (an address) or an email link (anything a mailto: gives).
   useEffect(() => {
-    if (mode === "new" && params.to && !params.draft) setTo(params.to);
+    if (mode !== "new" || params.draft) return;
+    if (params.to) setTo(params.to);
+    if (params.cc || params.bcc) {
+      setCc(params.cc ?? "");
+      setBcc(params.bcc ?? "");
+      setShowCc(true);
+    }
+    if (params.subject) setSubject(params.subject);
+    if (params.body) {
+      const body = params.body;
+      setText(body);
+      editorLoaded.current = false; // the reloaded editor's first report isn't an edit
+      setSeed((s) => ({ html: draftToHtml(body), text: body, version: s.version + 1 }));
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params.to]);
+  }, [params.to, params.cc, params.bcc, params.subject, params.body]);
 
   /** Keeps the draft in a bar at the bottom of the screen and goes back to the mail. */
   /** Everything on the screen, to minimize it or bring it back after Undo. */

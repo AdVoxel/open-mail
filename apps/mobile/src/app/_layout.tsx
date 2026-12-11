@@ -33,6 +33,7 @@ import { useIsWide } from "@/src/lib/format";
 import { MailProvider } from "@/src/lib/mail";
 import { NotificationsProvider } from "@/src/lib/notifications";
 import { isPopout } from "@/src/lib/popout";
+import { useMailtoLinks } from "@/src/lib/mailto";
 import { loadJson, saveJson } from "@/src/lib/storage";
 import { ThemeModeProvider, useColors, useSurfaceVars } from "@/src/lib/theme";
 import { useUnreadBadge } from "@/src/lib/unread";
@@ -141,6 +142,12 @@ function UnreadBadge() {
   return null;
 }
 
+/** Desktop app: email links (mailto:) open a new message. */
+function MailtoLinks() {
+  useMailtoLinks();
+  return null;
+}
+
 function Shell() {
   const { status } = useConnection();
   // A message's own window shows just the message: no sidebar.
@@ -152,6 +159,7 @@ function Shell() {
   return (
     <MailProvider>
       {isPopout ? null : <UnreadBadge />}
+      {isPopout ? null : <MailtoLinks />}
       <LockProvider>
       <NotificationsProvider>
         <AiProvider>

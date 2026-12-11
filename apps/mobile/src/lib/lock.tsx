@@ -16,6 +16,10 @@ declare global {
       /** Older desktop apps lack these: no unread count in the tray. */
       trayIcon?: () => Promise<string>;
       setUnread?: (count: number, images: { tray: string; overlay: string } | null) => void;
+      /** Older desktop apps lack these: no email links (mailto:). See src/lib/mailto.ts. */
+      onMailto?: (callback: (url: string) => void) => () => void;
+      mailAppStatus?: () => Promise<{ isDefault: boolean; viaSettings: boolean } | null>;
+      makeDefaultMailApp?: () => Promise<void>;
     };
     /** Desktop app: Windows Hello (camera, fingerprint, PIN) or Touch ID. Older desktop apps lack it. */
     mailDesktopBiometric?: {

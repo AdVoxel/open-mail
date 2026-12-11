@@ -31,6 +31,20 @@ contextBridge.exposeInMainWorld("mailDesktopWindow", {
     ipcRenderer.on("mail:window-hidden", listener);
     return () => ipcRenderer.removeListener("mail:window-hidden", listener);
   },
+  /** Email links (mailto:) opened with the app; links that came while nobody listened arrive first. */
+  onMailto: (callback: (url: string) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, url: string) => callback(url);
+    ipcRenderer.on("mail:mailto", listener);
+    void ipcRenderer.invoke("mail:mailto-ready").then((urls: string[]) => urls.forEach(callback));
+    return () => {
+      ipcRenderer.removeListener("mail:mailto", listener);
+      ipcRenderer.send("mail:mailto-off");
+    };
+  },
+  /** Whether the app opens email links; null where it can't (development, AppImage). */
+  mailAppStatus: (): Promise<{ isDefault: boolean; viaSettings: boolean } | null> => ipcRenderer.invoke("mail:mail-app-status"),
+  /** macOS and Linux: makes it the default. Windows: opens Settings → Default apps at OpenMail. */
+  makeDefaultMailApp: (): Promise<void> => ipcRenderer.invoke("mail:make-default-mail-app"),
 });
 
 contextBridge.exposeInMainWorld("mailDesktopBiometric", {

@@ -6,6 +6,7 @@ import { existsSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { pathToFileURL } from "node:url";
 import { helloAvailable, helloVerify } from "./windowsHello.js";
+import { mailAppStatus, mailtoIn, makeDefaultMailApp } from "./mailApp.js";
 
 // The name in menus (About/Hide/Quit), the tray and window titles. The data folder
 // keeps the package's name (@mail-app/desktop), where existing settings live.
@@ -288,11 +289,54 @@ async function createWindow(): Promise<void> {
 
 }
 
+// Email links (mailto:) open a new message. The page asks for them once it can show one
+// (connected); links that come before that wait here.
+const pendingMailto: string[] = [];
+let mailtoPage: Electron.WebContents | null = null;
+
+function openMailto(url: string): void {
+  if (mailtoPage && !mailtoPage.isDestroyed()) mailtoPage.send("mail:mailto", url);
+  else pendingMailto.push(url);
+  if (app.isReady()) showMainWindow();
+}
+
+function registerMailtoIpc(): void {
+  ipcMain.handle("mail:mailto-ready", (event) => {
+    mailtoPage = event.sender;
+    return pendingMailto.splice(0);
+  });
+  ipcMain.on("mail:mailto-off", (event) => {
+    if (mailtoPage === event.sender) mailtoPage = null;
+  });
+  ipcMain.handle("mail:mail-app-status", () => mailAppStatus());
+  ipcMain.handle("mail:make-default-mail-app", () => makeDefaultMailApp());
+}
+
+// One running app. Opening it again shows its window; on Windows and Linux an email link
+// starts the app with the link as an argument, which goes to the running one.
+const primaryInstance = app.requestSingleInstanceLock();
+if (!primaryInstance) app.quit();
+app.on("second-instance", (_event, argv) => {
+  const url = mailtoIn(argv);
+  if (url) openMailto(url);
+  else if (app.isReady()) showMainWindow();
+});
+const launchMailto = mailtoIn(process.argv);
+if (launchMailto) pendingMailto.push(launchMailto);
+// macOS hands links to the running app, also the one it starts for them.
+app.on("open-url", (event, url) => {
+  if (!/^mailto:/i.test(url)) return;
+  event.preventDefault();
+  openMailto(url);
+});
+
 // Windows shows notifications only for an app with an id (the same as the installer's appId).
 app.setAppUserModelId("com.openmail.desktop");
 
 app.whenReady().then(() => {
+  if (!primaryInstance) return;
   setAppMenu();
+  registerMailtoIpc();
   registerNotificationIpc();
   registerUnreadIpc();
   registerBiometricIpc();
