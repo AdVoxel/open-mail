@@ -89,7 +89,7 @@ function Sidebar() {
           <View className="h-7 w-7 items-center justify-center rounded-lg bg-primary">
             <Mail size={15} color={colors.background} strokeWidth={2} />
           </View>
-          <Text className="flex-1 font-semibold tracking-tight">Mail</Text>
+          <Text className="flex-1 font-semibold tracking-tight">OpenMail</Text>
           {lock.enabled ? <IconButton icon={Lock} size={16} label="Lock now" onPress={lock.lock} /> : null}
           <IconButton icon={PanelLeftClose} size={16} label="Collapse sidebar" onPress={() => setCollapsed(true)} />
         </View>

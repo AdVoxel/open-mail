@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the Windows installer (Mail-Setup-<version>-<arch>.exe).
+# Builds the Windows installer (OpenMail-Setup-<version>-<arch>.exe).
 #
 #   npm run build:win                 # for this machine's CPU (on WSL, the PC's own)
 #   ARCH=x64 npm run build:win        # or pick one: x64, arm64

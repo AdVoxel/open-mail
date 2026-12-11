@@ -7,6 +7,13 @@ import { extname, join, normalize } from "node:path";
 import { pathToFileURL } from "node:url";
 import { helloAvailable, helloVerify } from "./windowsHello.js";
 
+// The name in menus (About/Hide/Quit), the tray and window titles. The data folder
+// keeps the package's name (@mail-app/desktop), where existing settings live.
+const appName = "OpenMail";
+const userData = app.getPath("userData");
+app.setName(appName);
+app.setPath("userData", userData);
+
 // Dev: the Expo web dev server (npm run web). Packaged: the exported build in out/web.
 const devUrl = process.env.MAIL_UI_URL ?? (app.isPackaged ? undefined : "http://localhost:8081");
 const webRoot = join(import.meta.dirname, "../web");
@@ -135,9 +142,9 @@ function showMainWindow(): void {
 function createTray(): void {
   const base = trayBaseIcon();
   tray = new Tray(base);
-  tray.setToolTip("Mail");
+  tray.setToolTip(appName);
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: "Open Mail", click: showMainWindow },
+    { label: `Open ${appName}`, click: showMainWindow },
     { type: "separator" },
     { label: "Quit", role: "quit" },
   ]));
@@ -151,7 +158,7 @@ function createTray(): void {
 function registerUnreadIpc(): void {
   ipcMain.handle("mail:tray-icon", () => trayBaseIcon().toDataURL());
   ipcMain.on("mail:set-unread", (event, count: number, images: { tray: string; overlay: string } | null) => {
-    const label = count > 0 ? `Mail — ${count} unread` : "Mail";
+    const label = count > 0 ? `${appName} — ${count} unread` : appName;
     if (tray && !tray.isDestroyed()) {
       // macOS writes the count next to the icon instead.
       tray.setImage(count > 0 && images && process.platform !== "darwin" ? imageFromPage(images.tray) : trayBaseIcon());
@@ -181,7 +188,7 @@ let touchIdPending: Promise<string> | null = null;
 
 /** Touch ID: "Verified", "Canceled" or "Error …", like Windows Hello's answers. */
 function touchIdVerify(): Promise<string> {
-  // macOS shows: "Mail is trying to unlock your mail."
+  // macOS shows: "OpenMail is trying to unlock your mail."
   touchIdPending ??= systemPreferences
     .promptTouchID("unlock your mail")
     .then(
@@ -241,7 +248,7 @@ function setUpWindow(win: BrowserWindow): void {
     if (isAppUrl(url)) {
       return {
         action: "allow",
-        overrideBrowserWindowOptions: { minWidth: 520, minHeight: 420, title: "Mail", icon: desktopIcon, backgroundColor: "#ffffff", webPreferences },
+        overrideBrowserWindowOptions: { minWidth: 520, minHeight: 420, title: appName, icon: desktopIcon, backgroundColor: "#ffffff", webPreferences },
       };
     }
     if (/^https?:|^mailto:/.test(url)) void shell.openExternal(url);
@@ -262,7 +269,7 @@ async function createWindow(): Promise<void> {
     height: 840,
     minWidth: 760,
     minHeight: 520,
-    title: "Mail",
+    title: appName,
     icon: desktopIcon,
     backgroundColor: "#ffffff",
     webPreferences,

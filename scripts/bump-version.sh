@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Bumps the desktop app's version (apps/desktop/package.json) and commits it.
-# The installers carry it in their names (Mail-Setup-<version>-<arch>.exe,
-# Mail-<version>.AppImage/.deb/.dmg) and the app shows it in its sidebar.
+# The installers carry it in their names (OpenMail-Setup-<version>-<arch>.exe,
+# OpenMail-<version>.AppImage/.deb/.dmg) and the app shows it in its sidebar.
 #
 #   ./scripts/bump-version.sh            # patch: 0.1.1 → 0.1.2
 #   ./scripts/bump-version.sh minor      # 0.1.1 → 0.2.0

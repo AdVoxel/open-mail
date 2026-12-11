@@ -98,7 +98,7 @@ function LockForm() {
             <Lock size={22} color={colors.background} strokeWidth={1.75} />
           </View>
           <Heading size="xl" className="font-semibold tracking-tight">
-            {step === "unlock" ? "Mail is locked" : "Reset the password"}
+            {step === "unlock" ? "OpenMail is locked" : "Reset the password"}
           </Heading>
         </View>
 

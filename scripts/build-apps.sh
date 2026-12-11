@@ -6,9 +6,9 @@
 #   ./scripts/build-apps.sh all              # windows, linux, mac (on a Mac) and android
 #
 # Targets:
-#   windows   Mail-Setup-<version>-<arch>.exe (installer)     → apps/desktop/release/
-#   linux     Mail-<version>.AppImage and .deb (x64)          → apps/desktop/release/
-#   mac       Mail-<version>-arm64.dmg; only on a Mac         → apps/desktop/release/
+#   windows   OpenMail-Setup-<version>-<arch>.exe (installer) → apps/desktop/release/
+#   linux     OpenMail-<version>.AppImage and .deb (x64)      → apps/desktop/release/
+#   mac       OpenMail-<version>-arm64.dmg; only on a Mac     → apps/desktop/release/
 #   android   APK, built in the cloud by Expo (EAS)           → download link printed at the end
 #
 # Settings from the environment:
@@ -97,7 +97,7 @@ if has windows && [ "$(uname -s)" = Linux ]; then
     cat > "$wine/bin/wine" <<WINE
 #!/bin/sh
 case "\$1" in
-  */Mail-Setup-*.exe)
+  */OpenMail-Setup-*.exe)
     exec node "$repo/scripts/nsis-uninstaller.cjs" "\$1" "\$(echo "\$1" | sed 's/exe\$/__uninstaller.exe/')" ;;
 esac
 unset WINEPREFIX LD_LIBRARY_PATH
