@@ -120,6 +120,10 @@ if has windows || has linux || has mac; then
   step "Building the desktop app (UI + Electron)"
   (cd "$repo" && npm run build --workspace @mail-app/desktop)
 
+  # Only this build's installers are left in release/: the older ones go first.
+  step "Removing older installers from release/"
+  rm -f "$desktop"/release/*.dmg "$desktop"/release/*.exe "$desktop"/release/*.dmg.blockmap "$desktop"/release/*.exe.blockmap
+
   builder() { (cd "$desktop" && npx electron-builder "$@"); }
   if has windows; then
     step "Packaging for Windows ($arch)"
