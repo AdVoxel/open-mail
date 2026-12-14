@@ -19,9 +19,29 @@ export interface RichEditorProps {
   signature?: { html: string; position: "before-quote" | "end" } | null;
   /** Web/desktop: extra buttons at the end of the formatting toolbar (e.g. AI). */
   toolbarEnd?: ReactNode;
+  /**
+   * Web/desktop: an AI change is in the text, highlighted (see aiEdits). Buttons
+   * right after it keep or undo it; a correction can also be clicked to keep or
+   * undo just that one. Typing keeps whatever is still highlighted.
+   */
+  aiChange?: AiChangeInText | null;
 }
 
-/** Phones: a plain text box for now (formatting is web/desktop only, see RichEditor.web.tsx). */
+export interface AiChangeInText {
+  /** "fix": corrections, each undone in place. "rewrite": improved or translated text. */
+  kind: "fix" | "rewrite";
+  /** Shown before the buttons (for "fix" the editor counts the corrections left instead). */
+  label: string;
+  /** More about the change, shown on hover (e.g. the AI's notes). */
+  hint?: string;
+  /** Puts back the text from before a rewrite. */
+  onUndo: () => void;
+}
+
+/**
+ * Phones: a plain text box for now (formatting is web/desktop only, see RichEditor.web.tsx).
+ * AI changes can't be highlighted here: compose shows them in a bar instead.
+ */
 export function RichEditor({ initialText, onChange, placeholder, autoFocus }: RichEditorProps) {
   const colors = useColors();
   const [text, setText] = useState(initialText);

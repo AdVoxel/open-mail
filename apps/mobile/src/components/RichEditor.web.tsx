@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { TextInput, View } from "react-native";
 import {
   Bold,
@@ -15,6 +16,8 @@ import {
   X,
 } from "lucide-react-native";
 import { useColors } from "@/src/lib/theme";
+import { aiMarks, keepAll, keepMark, undoFix } from "@/src/lib/aiEdits";
+import { AI_STYLE, AiControls, AiFixCard } from "./AiInText.web";
 import { IconButton } from "./kit";
 import type { RichEditorProps } from "./RichEditor";
 
@@ -81,7 +84,7 @@ const FORMATS: Format[] = ["bold", "italic", "underline", "strikeThrough", "inse
  * Uncontrolled: `initialHtml` is read once (remount with a new `key` to load
  * another draft); changes come back through `onChange`.
  */
-export function RichEditor({ initialHtml, onChange, placeholder, autoFocus, signature, toolbarEnd }: RichEditorProps) {
+export function RichEditor({ initialHtml, onChange, placeholder, autoFocus, signature, toolbarEnd, aiChange }: RichEditorProps) {
   const colors = useColors();
   const ref = useRef<HTMLDivElement>(null);
   const savedRange = useRef<Range | null>(null);
@@ -93,6 +96,19 @@ export function RichEditor({ initialHtml, onChange, placeholder, autoFocus, sign
   const signatureRef = useRef(signature);
   signatureRef.current = signature;
   const shownSignature = useRef<string | null>(null);
+  const aiChangeRef = useRef(aiChange);
+  aiChangeRef.current = aiChange;
+  /** Holds the AI change's buttons, inside the text right after the change (not editable, never part of `onChange`). */
+  const [aiHost] = useState(() => {
+    const host = document.createElement("span");
+    host.dataset.aiControls = "";
+    host.contentEditable = "false";
+    return host;
+  });
+  /** Corrections still highlighted (the buttons' label). */
+  const [fixesLeft, setFixesLeft] = useState(0);
+  /** The correction clicked on: its card shows what it was, to keep or undo it. */
+  const [openFix, setOpenFix] = useState<HTMLElement | null>(null);
 
   /** Puts the signature preview where it will go: above the quoted message, or at the very end. */
   const placeSignature = useCallback(() => {
@@ -118,24 +134,82 @@ export function RichEditor({ initialHtml, onChange, placeholder, autoFocus, sign
     }
   }, []);
 
-  /** Reports the text without the signature preview (the server adds the real signature). */
+  /** Puts the AI change's buttons right after the last highlighted word (or takes them out). */
+  const placeAiControls = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    const marks = aiMarks(el);
+    setFixesLeft(aiMarks(el, true).length);
+    const last = marks[marks.length - 1];
+    if (!aiChangeRef.current || !last) aiHost.remove();
+    else if (last.nextSibling !== aiHost) last.after(aiHost);
+  }, [aiHost]);
+
+  /** Reports the text without the signature preview (the server adds the real signature) or the AI buttons. */
   const emit = useCallback(() => {
     const el = ref.current;
     if (!el) return;
     placeSignature(); // select-all and delete can take it out
+    placeAiControls();
     const preview = el.querySelector<HTMLElement>("[data-signature-preview]");
     if (preview) preview.style.display = "none";
+    aiHost.style.display = "none";
     const text = el.innerText;
     if (preview) preview.style.display = "";
+    aiHost.style.display = "";
     const copy = el.cloneNode(true) as HTMLElement;
     copy.querySelector("[data-signature-preview]")?.remove();
+    copy.querySelector("[data-ai-controls]")?.remove();
     const empty = !text.trim() && !copy.querySelector("img, li, blockquote");
     el.dataset.empty = String(empty);
     onChange(empty ? "" : copy.innerHTML, empty ? "" : text);
-  }, [onChange, placeSignature]);
+  }, [onChange, placeSignature, placeAiControls, aiHost]);
 
   // Signature turned on or off, another From account, or another position.
   useEffect(placeSignature, [placeSignature, signature?.html, signature?.position]);
+  // An AI change waiting, or not any more.
+  useEffect(placeAiControls, [placeAiControls, aiChange?.kind]);
+
+  /** Typing (or formatting) keeps whatever AI change is still highlighted. */
+  const onInput = () => {
+    const el = ref.current;
+    if (el && aiMarks(el).length) {
+      keepAll(el);
+      setOpenFix(null);
+    }
+    emit();
+  };
+
+  /** Clicking a correction opens its card. */
+  const onClick = (e: React.MouseEvent) => {
+    const fix = (e.target as HTMLElement).closest<HTMLElement>(`[data-ai-change="fix"]`);
+    setOpenFix(fix && ref.current?.contains(fix) ? fix : null);
+  };
+
+  const finishFix = (mark: HTMLElement, keep: boolean) => {
+    if (keep) keepMark(mark);
+    else undoFix(mark);
+    setOpenFix(null);
+    emit();
+  };
+
+  const keepAiChange = () => {
+    const el = ref.current;
+    if (!el) return;
+    keepAll(el);
+    setOpenFix(null);
+    emit();
+  };
+
+  const undoAiChange = () => {
+    const el = ref.current;
+    setOpenFix(null);
+    // A correction is undone in place; a rewrite goes back to the text from before it.
+    if (aiChangeRef.current?.kind === "fix" && el) {
+      aiMarks(el, true).forEach(undoFix);
+      emit();
+    } else aiChangeRef.current?.onUndo();
+  };
 
   // Load the draft once, put the cursor at the start (replies type above the quote).
   useEffect(() => {
@@ -248,7 +322,7 @@ export function RichEditor({ initialHtml, onChange, placeholder, autoFocus, sign
 
   return (
     <View className="flex-1">
-      <style>{PLACEHOLDER_STYLE}</style>
+      <style>{PLACEHOLDER_STYLE + AI_STYLE}</style>
       {/* mousedown would move focus out of the text and lose the selection the button acts on */}
       <div onMouseDown={(e) => (e.target as HTMLElement).closest("input, select") || e.preventDefault()}>
         <View className="flex-row flex-wrap items-center gap-0.5 border-b border-border/70 py-1.5">
@@ -348,7 +422,8 @@ export function RichEditor({ initialHtml, onChange, placeholder, autoFocus, sign
         data-placeholder={placeholder}
         contentEditable
         suppressContentEditableWarning
-        onInput={emit}
+        onInput={onInput}
+        onClick={onClick}
         style={
           {
             position: "relative",
@@ -363,9 +438,30 @@ export function RichEditor({ initialHtml, onChange, placeholder, autoFocus, sign
             "--rich-editor-muted": colors.muted,
             "--rich-editor-border": colors.border,
             "--rich-editor-link": colors.accent,
+            "--rich-editor-removed": colors.destructive,
           } as React.CSSProperties
         }
       />
+      {aiChange
+        ? createPortal(
+            aiChange.kind === "fix" ? (
+              <AiControls
+                label={`${fixesLeft} ${fixesLeft === 1 ? "correction" : "corrections"}`}
+                hint={aiChange.hint ?? "Click a correction to keep or undo just that one"}
+                keepLabel={fixesLeft === 1 ? "Keep" : "Keep all"}
+                undoLabel={fixesLeft === 1 ? "Undo" : "Undo all"}
+                onKeep={keepAiChange}
+                onUndo={undoAiChange}
+              />
+            ) : (
+              <AiControls label={aiChange.label} hint={aiChange.hint} keepLabel="Keep" undoLabel="Undo" onKeep={keepAiChange} onUndo={undoAiChange} />
+            ),
+            aiHost,
+          )
+        : null}
+      {openFix?.isConnected ? (
+        <AiFixCard mark={openFix} onKeep={() => finishFix(openFix, true)} onUndo={() => finishFix(openFix, false)} onClose={() => setOpenFix(null)} />
+      ) : null}
     </View>
   );
 }

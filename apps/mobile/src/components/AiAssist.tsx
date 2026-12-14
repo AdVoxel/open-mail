@@ -94,22 +94,26 @@ export function AiSetupNotice({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** The Translate button's bar: pick the language, then translate. */
+/** The Translate button's languages: pick one, then translate. A bar on phones, a menu under the button on web/desktop (`floating`). */
 export function AiTranslateBar({
   busy,
   disabled,
+  floating,
   onTranslate,
   onClose,
 }: {
   busy: boolean;
   disabled?: boolean;
+  floating?: boolean;
   onTranslate: (language: string) => void;
   onClose: () => void;
 }) {
   const colors = useColors();
   const [language, setLanguage] = useState("English");
   return (
-    <View className="my-2 flex-row flex-wrap items-center gap-1.5 rounded-lg border border-border bg-muted/40 p-3">
+    <View
+      className={`flex-row flex-wrap items-center gap-1.5 rounded-lg border border-border p-3 ${floating ? "bg-background" : "my-2 bg-muted/40"}`}
+    >
       <Languages size={16} color={colors.muted} />
       <Text size="sm" className="mr-1">
         Translate to
@@ -141,19 +145,33 @@ export function AiTranslateBar({
   );
 }
 
+/** What an AI change did, in a few words. */
+export function aiReviewLabel(review: AiReview): string {
+  const count = review.errors?.length ?? 0;
+  return review.action === "fix"
+    ? `${count} ${count === 1 ? "mistake" : "mistakes"} corrected${review.sending ? " before sending" : ""}`
+    : review.action === "translate"
+      ? "Translated"
+      : "Improved";
+}
+
 /**
- * Shown in the email while an AI change is in it (highlighted): keep it or undo it.
- * After Send's check for mistakes, it offers to send with or without the fixes.
+ * Phones: shown above the email while an AI change is in it: keep it or undo it
+ * (web/desktop decide inside the text, see RichEditor.web).
+ * After Send's check for mistakes, it offers to send with or without the fixes;
+ * `compact` on web/desktop, where the corrections are shown in the text.
  */
 export function AiReviewBar({
   review,
   busy,
+  compact,
   onKeep,
   onUndo,
   onSend,
 }: {
   review: AiReview;
   busy?: boolean;
+  compact?: boolean;
   onKeep: () => void;
   onUndo: () => void;
   /** Only for Send's check: send with the fixes (true) or as written (false). */
@@ -161,12 +179,7 @@ export function AiReviewBar({
 }) {
   const colors = useColors();
   const count = review.errors?.length ?? 0;
-  const title =
-    review.action === "fix"
-      ? `${count} ${count === 1 ? "mistake" : "mistakes"} corrected${review.sending ? " before sending" : ""}`
-      : review.action === "translate"
-        ? "Translated"
-        : "Improved";
+  const title = aiReviewLabel(review);
   return (
     <View className="my-2 gap-2 rounded-lg border border-green-600/40 bg-green-500/10 p-3">
       <View className="flex-row flex-wrap items-center gap-2">
@@ -176,7 +189,7 @@ export function AiReviewBar({
           </Text>
           <Text size="xs" className="text-muted-foreground">
             {review.notes ? `${review.notes} ` : ""}
-            The changes are highlighted in your email{review.action === "fix" ? " (point at one to see what it was)" : ""}.
+            {compact ? "Click a correction in your email to keep or undo just that one." : "The changes are highlighted in your email."}
           </Text>
         </View>
         {review.sending ? (
@@ -205,7 +218,7 @@ export function AiReviewBar({
           </>
         )}
       </View>
-      {count ? (
+      {count && !compact ? (
         <View className="gap-0.5 border-t border-green-600/20 pt-2">
           {review.errors!.map((e, i) => (
             <Text key={i} size="xs" className="text-muted-foreground">

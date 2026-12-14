@@ -1,11 +1,15 @@
 // Puts an AI result into the email itself: only the words change, the HTML
 // (formatting, links, quoted message) stays. Changed words are marked until
-// you keep or undo them (see AiReview in compose).
+// you keep or undo them, right there in the text (see RichEditor.web).
 import { draftToHtml, stripQuote, type AiTextError } from "@mail-app/api-client";
 
-/** Marks a change in the editor; removed again before anything is saved or sent. */
-const MARK = "data-ai-change";
-const MARK_STYLE = "background-color: rgba(34, 197, 94, 0.22); border-radius: 2px";
+/**
+ * Marks a change in the editor; removed again before anything is saved or sent.
+ * Its value is "fix" (a correction: data-ai-was holds the words it replaced,
+ * data-ai-reason why) or "rewrite" (improved or translated words).
+ */
+export const AI_MARK = "data-ai-change";
+const MARK = AI_MARK;
 
 export interface Body {
   html: string | null;
@@ -41,11 +45,13 @@ function textNodes(root: Node): Text[] {
   return nodes;
 }
 
-function mark(value: string, title?: string): HTMLElement {
+function mark(value: string, fix?: AiTextError): HTMLElement {
   const span = document.createElement("span");
-  span.setAttribute(MARK, "");
-  span.setAttribute("style", MARK_STYLE);
-  if (title) span.title = title;
+  span.setAttribute(MARK, fix ? "fix" : "rewrite");
+  if (fix) {
+    span.setAttribute("data-ai-was", fix.original);
+    if (fix.reason) span.setAttribute("data-ai-reason", fix.reason);
+  }
   span.textContent = value;
   return span;
 }
@@ -83,7 +89,7 @@ export function applyFixes(body: Body, errors: AiTextError[]): { body: Body; app
       if (found === -1) continue;
       const after = node.splitText(found);
       const rest = after.splitText(e.original.length);
-      after.replaceWith(mark(e.correction, `Was: ${e.original}${e.reason ? ` · ${e.reason}` : ""}`));
+      after.replaceWith(mark(e.correction, e));
       applied++;
       // Carry on in what follows the correction.
       nodes = textNodes(root);
@@ -137,4 +143,35 @@ export function unmark(html: string | null): string | null {
   root.querySelectorAll(`[${MARK}]`).forEach((el) => el.replaceWith(...el.childNodes));
   root.normalize();
   return root.innerHTML;
+}
+
+// ---- Deciding in the editor (web/desktop, see AiInText.web)
+
+/** The AI changes in `root`, in document order (only the corrections with `onlyFixes`). */
+export function aiMarks(root: HTMLElement, onlyFixes = false): HTMLElement[] {
+  return [...root.querySelectorAll<HTMLElement>(onlyFixes ? `[${MARK}="fix"]` : `[${MARK}]`)];
+}
+
+/** Keeps a change: its words stay, the highlight goes. */
+export function keepMark(mark: HTMLElement) {
+  mark.replaceWith(...mark.childNodes);
+}
+
+/** Undoes a correction: the words it replaced come back. */
+export function undoFix(mark: HTMLElement) {
+  mark.replaceWith(mark.getAttribute("data-ai-was") ?? "");
+}
+
+/**
+ * Keeps every change in `root` without moving the cursor (moving a text node
+ * out of its mark would otherwise reset a selection inside it).
+ */
+export function keepAll(root: HTMLElement) {
+  const selection = window.getSelection();
+  const saved =
+    selection && selection.rangeCount && root.contains(selection.anchorNode)
+      ? [selection.anchorNode!, selection.anchorOffset, selection.focusNode!, selection.focusOffset] as const
+      : null;
+  aiMarks(root).forEach(keepMark);
+  if (saved && root.contains(saved[0]) && root.contains(saved[2])) selection!.setBaseAndExtent(...saved);
 }

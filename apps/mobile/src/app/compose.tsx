@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { CalendarClock, Languages, Minus, Paperclip, Send, Sparkles, SpellCheck, Trash2, TriangleAlert, X } from "lucide-react-native";
+import { CalendarClock, Minus, Paperclip, Send, Sparkles, SpellCheck, Trash2, TriangleAlert, X } from "lucide-react-native";
 import {
   draftToHtml,
   formatAddress,
@@ -19,7 +19,8 @@ import { Pressable } from "@/components/ui/pressable";
 import { Switch } from "@/components/ui/switch";
 import { Text } from "@/components/ui/text";
 import { ColorDot, Header, IconButton, Loading, Segmented, useConfirm, useNotify, type NotifyOptions } from "@/src/components/kit";
-import { AiReviewBar, AiSetupNotice, AiTranslateBar, runAi, useAiActions, type AiReview } from "@/src/components/AiAssist";
+import { AiReviewBar, AiSetupNotice, AiTranslateBar, aiReviewLabel, runAi, useAiActions, type AiReview } from "@/src/components/AiAssist";
+import { AiTranslateButton } from "@/src/components/AiTranslateButton";
 import { RecipientInput } from "@/src/components/RecipientInput";
 import { RichEditor } from "@/src/components/RichEditor";
 import { SignaturePreview } from "@/src/components/SignaturePreview";
@@ -31,7 +32,7 @@ import { useDrafts, type ComposeParams, type MinimizedDraft } from "@/src/lib/dr
 import { refreshScheduled } from "@/src/lib/scheduledCount";
 import { useSendDelay } from "@/src/lib/sendDelay";
 import { useAutoDrafts, useFixBeforeSend, useSignaturePosition, useTrackOpens } from "@/src/lib/composePrefs";
-import { ownText, unmark, type Body } from "@/src/lib/aiEdits";
+import { AI_MARK, ownText, unmark, type Body } from "@/src/lib/aiEdits";
 import { useAi } from "@/src/lib/ai";
 import { useMail } from "@/src/lib/mail";
 import { useColors } from "@/src/lib/theme";
@@ -404,11 +405,22 @@ export default function ComposeScreen() {
     void aiActions.run(action);
   };
   const aiOff = loading || Boolean(review) || aiActions.busy !== null;
+  const closeAiPanel = useCallback(() => setAiPanel(null), []);
+  const translate = (language: string) => void aiActions.run("translate", language).then(closeAiPanel);
+  /** Web/desktop: the change is decided inside the text, except Send's check (send with or without the fixes). */
+  const reviewInText = Platform.OS === "web" && review && !review.sending ? review : null;
   // Improve, Translate, Fix errors: in the formatting toolbar on web/desktop, in the header on phones (no toolbar there).
   const aiButtons = (
     <>
       <IconButton icon={Sparkles} size={16} label={aiActions.busy === "improve" ? "Improving…" : "Improve the text (AI)"} active={aiActions.busy === "improve"} onPress={() => aiPress("improve")} disabled={aiOff} />
-      <IconButton icon={Languages} size={16} label="Translate (AI)" active={aiPanel === "translate" || aiActions.busy === "translate"} onPress={() => aiPress("translate")} disabled={aiOff} />
+      <AiTranslateButton
+        open={aiPanel === "translate"}
+        busy={aiActions.busy === "translate"}
+        disabled={aiOff}
+        onToggle={() => aiPress("translate")}
+        onClose={closeAiPanel}
+        onTranslate={translate}
+      />
       <IconButton icon={SpellCheck} size={16} label={aiActions.busy === "fix" ? "Checking…" : "Fix errors (AI)"} active={aiActions.busy === "fix"} onPress={() => aiPress("fix")} disabled={aiOff} />
     </>
   );
@@ -794,16 +806,19 @@ export default function ComposeScreen() {
           ) : null}
 
           {aiPanel === "setup" ? <AiSetupNotice onClose={() => setAiPanel(null)} /> : null}
-          {aiPanel === "translate" ? (
-            <AiTranslateBar
-              busy={aiActions.busy === "translate"}
-              disabled={aiOff}
-              onTranslate={(language) => void aiActions.run("translate", language).then(() => setAiPanel(null))}
-              onClose={() => setAiPanel(null)}
-            />
+          {/* Web/desktop: a menu under the Translate button instead. */}
+          {aiPanel === "translate" && Platform.OS !== "web" ? (
+            <AiTranslateBar busy={aiActions.busy === "translate"} disabled={aiOff} onTranslate={translate} onClose={closeAiPanel} />
           ) : null}
-          {review ? (
-            <AiReviewBar review={review} busy={busy} onKeep={() => void keepAiChange()} onUndo={() => void undoAiChange()} onSend={finishSend} />
+          {review && !reviewInText ? (
+            <AiReviewBar
+              review={review}
+              busy={busy}
+              compact={Platform.OS === "web"}
+              onKeep={() => void keepAiChange()}
+              onUndo={() => void undoAiChange()}
+              onSend={finishSend}
+            />
           ) : null}
 
           <RichEditor
@@ -815,11 +830,18 @@ export default function ComposeScreen() {
               editorLoaded.current = true;
               setHtml(nextHtml);
               setText(nextText);
+              // Every change kept or undone in the text: nothing left to decide.
+              if (reviewInText && !nextHtml?.includes(AI_MARK)) setReview(null);
             }}
             autoFocus={mode === "reply" || mode === "replyAll"}
             placeholder="Write your message…"
             signature={withSignature && signature ? { html: signature, position: signaturePosition } : null}
             toolbarEnd={ai.settings ? aiButtons : null}
+            aiChange={
+              reviewInText
+                ? { kind: reviewInText.action === "fix" ? "fix" : "rewrite", label: aiReviewLabel(reviewInText), hint: reviewInText.notes, onUndo: () => void undoAiChange() }
+                : null
+            }
           />
 
           {signature ? (
